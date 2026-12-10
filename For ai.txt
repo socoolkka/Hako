@@ -38,11 +38,13 @@ win:Notify(...)                 -- same as Hako:Notify
 
 Tabs and groups
 ---------------
-local tab = win:Tab("Main")                 -- second arg = icon image id (optional)
-local tab2 = win:Tab("Visual", "rbxassetid://123")
+local tab = win:Tab("Main")                 -- second arg = icon (optional)
+local tab2 = win:Tab("Visual", "eye")       -- Lucide icon name from lucide.dev, like Obsidian
+local tab3 = win:Tab("Misc", "rbxassetid://123")  -- asset id / number also works
 local group = tab:Group("Aim", "left")      -- side is "left" or "right"
 local g2 = tab:Group("Box", "left", { TickColor = Color3.fromRGB(255,0,0) })
 local g3 = tab:Group("Box", "left", { Tick = false, Collapsed = true })
+local g4 = tab:Group("Aim", "left", { Icon = "crosshair" })  -- Lucide name or asset id
 Groups collapse by tapping their header (chevron on the right).
 local tb = tab:TabBox("right")              -- mini tabs inside a column
 tb:Tab("A"):Toggle("In tabbox", { Flag = "tb1" })
@@ -208,6 +210,10 @@ Pitfalls (read these)
     re-load the library for a fresh UI.
 17. Internal UI-tab elements use flags starting with "__" and are excluded
     from configs. Do not use "__" flags in your own elements.
-18. The window drag is ghost+teleport: while dragging only an outline
+18. Icons use Lucide names ("house", "settings", "search", ...) exactly like
+    Obsidian, or an asset id/number. Names are resolved through the
+    Footagesus Icons module loaded on first use; if that load fails the icon
+    is simply omitted (the find button falls back to the text "find").
+19. The window drag is ghost+teleport: while dragging only an outline
     moves, the window jumps there on release. This is intended behavior,
     not lag. Panels and custom buttons drag normally.

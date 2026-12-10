@@ -44,6 +44,42 @@ local function hover(btn, normal, lit)
 	btn.MouseLeave:Connect(function() btn.BackgroundColor3 = normal end)
 end
 
+local iconsModule, iconsFailed
+local iconCache = {}
+local function resolveIcon(icon)
+	if type(icon) == "number" then return "rbxassetid://" .. icon end
+	if type(icon) ~= "string" then return nil end
+	if icon:find("rbxasset", 1, true) or icon:find("://", 1, true) then return icon end
+	if iconCache[icon] ~= nil then return iconCache[icon] or nil end
+	if not iconsModule and not iconsFailed then
+		local ok, mod = pcall(function()
+			return loadstring(game:HttpGet("https://raw.githubusercontent.com/Footagesus/Icons/main/Main-v2.lua"))()
+		end)
+		if ok and type(mod) == "table" and mod.GetIcon then
+			iconsModule = mod
+			pcall(function() mod.SetIconsType("lucide") end)
+		else
+			iconsFailed = true
+		end
+	end
+	local asset
+	if iconsModule then
+		local ok, got = pcall(function() return iconsModule.GetIcon(icon) end)
+		if ok and type(got) == "string" and got ~= "" then asset = got end
+	end
+	iconCache[icon] = asset or false
+	return asset
+end
+
+local function iconImage(parent, icon, size)
+	local asset = resolveIcon(icon)
+	if not asset then return nil end
+	return mk("ImageLabel", {
+		BackgroundTransparency = 1, Image = asset, ImageColor3 = ink.dim,
+		Size = UDim2.fromOffset(size, size), ZIndex = 2, ScaleType = Enum.ScaleType.Fit, Parent = parent,
+	})
+end
+
 local function new(class, props, kids)
 	local o = Instance.new(class)
 	for k, v in pairs(props or {}) do o[k] = v end
@@ -1560,7 +1596,15 @@ function Tab:Group(title, side, gcfg)
 		BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 24), Font = Enum.Font.Code, Text = title,
 		TextColor3 = ink.text, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Left, AutoButtonColor = false, Parent = box,
 	})
-	new("UIPadding", { PaddingLeft = UDim.new(0, 9) }).Parent = head
+	local headPad = new("UIPadding", { PaddingLeft = UDim.new(0, 9) })
+	headPad.Parent = head
+	if gcfg and gcfg.Icon then
+		local gIcon = iconImage(head, gcfg.Icon, 14)
+		if gIcon then
+			gIcon.Position = UDim2.fromOffset(-4, 5)
+			headPad.PaddingLeft = UDim.new(0, 26)
+		end
+	end
 	local tick = mk("Frame", { BackgroundColor3 = Color3.fromRGB(255, 255, 255), BorderSizePixel = 0, Corner = 1, Position = UDim2.fromOffset(-9, 6), Size = UDim2.fromOffset(3, 12), Parent = head })
 	local chev = mk("TextLabel", {
 		BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -2, 0.5, 0),
@@ -1732,10 +1776,7 @@ function Win:Tab(name, icon)
 	tab._ind = ind
 	if icon then
 		tab._icon = icon
-		tab._iconImg = mk("ImageLabel", {
-			BackgroundTransparency = 1, Image = type(icon) == "number" and ("rbxassetid://" .. icon) or icon,
-			Size = UDim2.fromOffset(16, 16), ZIndex = 2, ScaleType = Enum.ScaleType.Fit, Parent = btn,
-		})
+		tab._iconImg = iconImage(btn, icon, 16)
 	end
 	layoutTabBtn(self, tab)
 	hover(btn, ink.bg, ink.row)
@@ -1893,8 +1934,15 @@ function Hako:Window(cfg)
 	end
 	local find = mk("TextButton", {
 		BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -34, 0, 0),
-		Size = UDim2.fromOffset(44, 34), Font = Enum.Font.Code, Text = "find", TextColor3 = ink.dim, TextSize = 12, Parent = bar,
+		Size = UDim2.fromOffset(34, 34), Font = Enum.Font.Code, Text = "", TextColor3 = ink.dim, TextSize = 12, Parent = bar,
 	})
+	local findIcon = iconImage(find, "search", 16)
+	if findIcon then
+		findIcon.AnchorPoint = Vector2.new(0.5, 0.5)
+		findIcon.Position = UDim2.fromScale(0.5, 0.5)
+	else
+		find.Text = "find"
+	end
 	find.MouseButton1Click:Connect(function() Hako:Search() end)
 	close.MouseButton1Click:Connect(function() win:Toggle() end)
 	UIS.InputBegan:Connect(function(input, gpe)
@@ -2077,7 +2125,7 @@ local function buildCustomize(tab, sideB, sideP)
 end
 
 function Win:CustomizeTab(name)
-	local tab = self:Tab(name or "Customize")
+	local tab = self:Tab(name or "Customize", "sliders-horizontal")
 	buildCustomize(tab, "left", "right")
 	return tab
 end
@@ -2182,7 +2230,7 @@ local function buildTheme(tab, sideC, sideT)
 end
 
 function Win:ThemeTab(name)
-	local tab = self:Tab(name or "Theme")
+	local tab = self:Tab(name or "Theme", "palette")
 	buildTheme(tab, "left", "right")
 	return tab
 end
@@ -2265,7 +2313,7 @@ local function buildConfig(tab, side)
 end
 
 function Win:ConfigTab(name)
-	local tab = self:Tab(name or "Config")
+	local tab = self:Tab(name or "Config", "save")
 	buildConfig(tab, "left")
 	local u = tab:Group("Library", "right")
 	u:Button("Unload", { Double = true, Callback = function() Hako:Unload() end })
@@ -2351,7 +2399,7 @@ local function buildAppearance(win, tab, side)
 end
 
 function Win:UITab(name)
-	local tab = self:Tab(name or "UI")
+	local tab = self:Tab(name or "UI", "settings")
 	buildConfig(tab, "left")
 	buildTheme(tab, "right", "left")
 	buildAppearance(self, tab, "right")

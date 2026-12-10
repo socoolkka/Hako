@@ -2,10 +2,10 @@ local Hako = loadstring(game:HttpGet("https://raw.githubusercontent.com/socoolkk
 
 local win = Hako:Window({ Title = "my script", Footer = "hako v2", Folder = "myscript", Cursor = true })
 
-local main = win:Tab("Main", "rbxasset://textures/face.png")
-local aim = main:Group("Aim", "left")
-local vis = main:Group("Visual", "right")
-local custom = main:Group("Custom", "right")
+local main = win:Tab("Main", "house")
+local aim = main:Group("Aim", "left", { Icon = "crosshair" })
+local vis = main:Group("Visual", "right", { Icon = "eye" })
+local custom = main:Group("Custom", "right", { Icon = "wrench" })
 
 local aimToggle = aim:Toggle("Enabled", { Flag = "aim" })
 aimToggle:AddColorPicker("AimColor", { Flag = "aimcol", Default = Color3.fromRGB(205, 62, 44), Transparency = 0 })
