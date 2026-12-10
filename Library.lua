@@ -17,6 +17,7 @@ Hako.AccentSpeed = 0.12
 Hako.WindowTransparency = 0
 Hako.DragSmooth = true
 Hako.DragGhost = true
+Hako.Glow = 0.35
 
 local attach = {}
 local gui
@@ -86,6 +87,22 @@ local function mk(class, props)
 		table.insert(textBinds, { o = o, size = props.TextSize })
 	end
 	return o
+end
+
+local glowFrames = {}
+function Hako:SetGlow(v)
+	Hako.Glow = math.clamp(v, 0, 1)
+	for i = #glowFrames, 1, -1 do
+		local g = glowFrames[i]
+		if g.frame.Parent then
+			g.stroke.Transparency = 1 - Hako.Glow
+			g.stroke.Thickness = 1 + Hako.Glow * 3
+			g.outer.Transparency = 1 - Hako.Glow * 0.55
+			g.outer.Thickness = 4 + Hako.Glow * 10
+		else
+			table.remove(glowFrames, i)
+		end
+	end
 end
 
 function Hako:SetFont(font)
@@ -811,6 +828,7 @@ local function applyUi()
 	if ui.cursor then Hako:SetCursor(ui.cursor) end
 	if ui.dragSmooth ~= nil then Hako.DragSmooth = ui.dragSmooth end
 	if ui.dragGhost ~= nil then Hako.DragGhost = ui.dragGhost end
+	if ui.glow ~= nil then Hako:SetGlow(ui.glow) end
 	local win = Hako._wins[#Hako._wins]
 	if win then
 		if ui.tabPos then win:SetTabPosition(ui.tabPos, true) end
@@ -1596,16 +1614,17 @@ function Tab:Group(title, side, gcfg)
 		BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 24), Font = Enum.Font.Code, Text = title,
 		TextColor3 = ink.text, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Left, AutoButtonColor = false, Parent = box,
 	})
+	local tick = mk("Frame", { BackgroundColor3 = Color3.fromRGB(255, 255, 255), BorderSizePixel = 0, Corner = 1, Position = UDim2.fromOffset(-9, 6), Size = UDim2.fromOffset(3, 12), Parent = head })
 	local headPad = new("UIPadding", { PaddingLeft = UDim.new(0, 9) })
 	headPad.Parent = head
 	if gcfg and gcfg.Icon then
 		local gIcon = iconImage(head, gcfg.Icon, 14)
 		if gIcon then
-			gIcon.Position = UDim2.fromOffset(-4, 5)
-			headPad.PaddingLeft = UDim.new(0, 26)
+			headPad.PaddingLeft = UDim.new(0, 32)
+			gIcon.Position = UDim2.fromOffset(-24, 5)
+			tick.Position = UDim2.fromOffset(-32, 6)
 		end
 	end
-	local tick = mk("Frame", { BackgroundColor3 = Color3.fromRGB(255, 255, 255), BorderSizePixel = 0, Corner = 1, Position = UDim2.fromOffset(-9, 6), Size = UDim2.fromOffset(3, 12), Parent = head })
 	local chev = mk("TextLabel", {
 		BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -2, 0.5, 0),
 		Size = UDim2.fromOffset(16, 16), Font = Enum.Font.Code, Text = "v", TextColor3 = ink.dim, TextSize = 13, Parent = head,
@@ -1855,6 +1874,29 @@ function Hako:Window(cfg)
 		BackgroundColor3 = ink.bg, BorderSizePixel = 0, Corner = 5, Stroke = ink.line,
 		Position = UDim2.fromOffset(60, 70), Size = UDim2.fromOffset(w, h), GroupTransparency = 1, Parent = gui,
 	})
+	local glow = mk("Frame", {
+		BackgroundTransparency = 1, BorderSizePixel = 0, Corner = 7, ZIndex = 0, Parent = gui,
+	})
+	local glowOuter = Instance.new("UIStroke")
+	glowOuter.Color = ink.accent
+	glowOuter.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	glowOuter.Parent = glow
+	accentGradient(glowOuter)
+	local glowStroke = Instance.new("UIStroke")
+	glowStroke.Color = ink.accent
+	glowStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	glowStroke.Parent = glow
+	accentGradient(glowStroke)
+	table.insert(glowFrames, { frame = glow, stroke = glowStroke, outer = glowOuter })
+	local function syncGlow()
+		glow.Position = UDim2.new(frame.Position.X.Scale, frame.Position.X.Offset - 2, frame.Position.Y.Scale, frame.Position.Y.Offset - 2)
+		glow.Size = UDim2.fromOffset(frame.Size.X.Offset + 4, frame.Size.Y.Offset + 4)
+	end
+	syncGlow()
+	frame:GetPropertyChangedSignal("Position"):Connect(syncGlow)
+	frame:GetPropertyChangedSignal("Size"):Connect(syncGlow)
+	if cfg.Glow ~= nil then Hako.Glow = cfg.Glow end
+	Hako:SetGlow(Hako.Glow)
 	tw(frame, { GroupTransparency = Hako.WindowTransparency, Position = UDim2.fromOffset(60, 60) }, 0.18)
 	local bgImg = mk("ImageLabel", {
 		BackgroundTransparency = 1, Image = cfg.BackgroundImage or "", ImageTransparency = cfg.BackgroundTransparency or 0.85,
@@ -1925,10 +1967,11 @@ function Hako:Window(cfg)
 		if win._open then
 			win._open = false
 			tw(frame, { GroupTransparency = 1 }, 0.13)
-			task.delay(0.13, function() if not win._open then frame.Visible = false end end)
+			task.delay(0.13, function() if not win._open then frame.Visible = false glow.Visible = false end end)
 		else
 			win._open = true
 			frame.Visible = true
+			glow.Visible = true
 			tw(frame, { GroupTransparency = Hako.WindowTransparency }, 0.15)
 		end
 	end
@@ -2369,6 +2412,10 @@ local function buildAppearance(win, tab, side)
 	g:Slider("Stroke thickness", { Flag = "__ui_stroke", Min = 0, Max = 3, Step = 0.25, Default = ui.strokeScale or 1, Callback = function(v)
 		Hako:SetStrokeScale(v)
 		setUi("strokeScale", v)
+	end })
+	g:Slider("Edge glow", { Flag = "__ui_glow", Min = 0, Max = 1, Step = 0.05, Default = ui.glow or Hako.Glow, Callback = function(v)
+		Hako:SetGlow(v)
+		setUi("glow", v)
 	end })
 	g:Dropdown("Tab position", { Flag = "__ui_tabpos", Values = { "Left", "Right", "Top" }, Default = win._tabPos or "Left", Callback = function(v)
 		win:SetTabPosition(v)
