@@ -11,7 +11,7 @@ Hako.NotifyOffset = Vector2.new(-10, 10)
 Hako.NotifyFrom = "Right"
 Hako.Font = Enum.Font.Code
 Hako.TextScale = 1
-Hako.CornerScale = 1
+Hako.CornerScale = 1.3
 Hako.StrokeScale = 1
 Hako.AccentSpeed = 0.12
 Hako.WindowTransparency = 0
@@ -79,6 +79,22 @@ local function mk(class, props)
 		else
 			o[k] = v
 			bindColor(o, k, v)
+		end
+	end
+	if props and props.BackgroundColor3 and (props.BackgroundTransparency or 0) < 0.5
+		and (class == "Frame" or class == "TextButton" or class == "CanvasGroup" or class == "ScrollingFrame") then
+		for _, c in pairs(ink) do
+			if props.BackgroundColor3 == c then
+				local depth = new("UIGradient", {
+					Color = ColorSequence.new({
+						ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
+						ColorSequenceKeypoint.new(1, Color3.fromRGB(198, 198, 198)),
+					}),
+					Rotation = 90,
+				})
+				depth.Parent = o
+				break
+			end
 		end
 	end
 	if props and props.Font then
@@ -929,7 +945,7 @@ function Group:Dropdown(text, cfg)
 		local scroll = mk("ScrollingFrame", {
 			BackgroundTransparency = 1, BorderSizePixel = 0, Position = UDim2.fromOffset(0, top), Size = UDim2.new(1, 0, 1, -top),
 			CanvasSize = UDim2.fromOffset(0, #obj.Options * 22 + 8), ScrollBarThickness = 3,
-			ScrollBarImageColor3 = ink.line, Parent = p,
+			ScrollBarImageColor3 = ink.accent, Parent = p,
 		})
 		mk("UIListLayout", { Padding = UDim.new(0, 2), SortOrder = Enum.SortOrder.LayoutOrder }).Parent = scroll
 		mk("UIPadding", { PaddingTop = UDim.new(0, 4), PaddingLeft = UDim.new(0, 4), PaddingRight = UDim.new(0, 4) }).Parent = scroll
@@ -1535,7 +1551,7 @@ function Hako:Search()
 	local results = mk("ScrollingFrame", {
 		BackgroundTransparency = 1, BorderSizePixel = 0, Size = UDim2.new(1, 0, 0, 240),
 		CanvasSize = UDim2.new(0, 0, 0, 0), AutomaticCanvasSize = Enum.AutomaticSize.Y,
-		ScrollBarThickness = 3, ScrollBarImageColor3 = ink.line, LayoutOrder = 2, Parent = box,
+		ScrollBarThickness = 3, ScrollBarImageColor3 = ink.accent, LayoutOrder = 2, Parent = box,
 	})
 	mk("UIListLayout", { Padding = UDim.new(0, 2), SortOrder = Enum.SortOrder.LayoutOrder }).Parent = results
 	local function fill(q)
@@ -1591,7 +1607,7 @@ function Tab:_cols()
 			local col = mk("ScrollingFrame", {
 				BackgroundTransparency = 1, BorderSizePixel = 0, Size = UDim2.new(0.5, -4, 1, 0),
 				CanvasSize = UDim2.new(0, 0, 0, 0), AutomaticCanvasSize = Enum.AutomaticSize.Y,
-				ScrollBarThickness = 3, ScrollBarImageColor3 = ink.line, Parent = self.page,
+				ScrollBarThickness = 3, ScrollBarImageColor3 = ink.accent, Parent = self.page,
 			})
 			col.Position = s == "right" and UDim2.new(0.5, 4, 0, 0) or UDim2.new(0, 0, 0, 0)
 			mk("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }).Parent = col
@@ -1780,16 +1796,34 @@ function Win:Tab(name, icon)
 	})
 	new("UIPadding", { PaddingLeft = UDim.new(0, 11) }).Parent = btn
 	btn.LayoutOrder = #self.tabList:GetChildren()
+	local function paintTab()
+		if page.Visible then
+			btn.BackgroundColor3 = ink.accent
+			btn.BackgroundTransparency = 0.82
+			btn.TextColor3 = ink.text
+			if tab._iconImg then tab._iconImg.ImageColor3 = ink.accent end
+		else
+			btn.BackgroundColor3 = ink.bg
+			btn.BackgroundTransparency = 0
+			btn.TextColor3 = ink.dim
+			if tab._iconImg then tab._iconImg.ImageColor3 = ink.dim end
+		end
+	end
+	themeRefresh(paintTab)
 	function tab:Show()
 		for _, t in ipairs(self._all) do
-			t.page.Visible = false t._btn.BackgroundColor3 = ink.bg t._btn.TextColor3 = ink.dim
+			t.page.Visible = false
+			if t._paint then t._paint() end
 			if t._ind then tw(t._ind, { BackgroundTransparency = 1 }, 0.12) end
 		end
-		page.Visible = true btn.BackgroundColor3 = ink.row btn.TextColor3 = ink.text
+		page.Visible = true
+		paintTab()
 		if tab._ind then tw(tab._ind, { BackgroundTransparency = 0 }, 0.12) end
+		page.Position = UDim2.fromOffset(10, 0)
+		tw(page, { Position = UDim2.fromOffset(0, 0) }, 0.18)
 
 	end
-	tab._btn = btn tab._all = self.tabs
+	tab._btn = btn tab._all = self.tabs tab._paint = paintTab
 	local ind = mk("Frame", { BackgroundColor3 = Color3.fromRGB(255, 255, 255), BorderSizePixel = 0, Corner = 1, Position = UDim2.fromOffset(-11, 7), Size = UDim2.fromOffset(3, 14), BackgroundTransparency = 1, Parent = btn })
 	accentGradient(ind)
 	tab._ind = ind
@@ -1898,6 +1932,18 @@ function Hako:Window(cfg)
 	if cfg.Glow ~= nil then Hako.Glow = cfg.Glow end
 	Hako:SetGlow(Hako.Glow)
 	tw(frame, { GroupTransparency = Hako.WindowTransparency, Position = UDim2.fromOffset(60, 60) }, 0.18)
+	local sheen = mk("Frame", {
+		BackgroundColor3 = Color3.fromRGB(255, 255, 255), BackgroundTransparency = 0.93, BorderSizePixel = 0,
+		Position = UDim2.fromOffset(10, 1), Size = UDim2.new(1, -20, 0, 1), ZIndex = 3, Parent = frame,
+	})
+	local sheenGrad = new("UIGradient", {
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1),
+			NumberSequenceKeypoint.new(0.5, 0),
+			NumberSequenceKeypoint.new(1, 1),
+		}),
+	})
+	sheenGrad.Parent = sheen
 	local bgImg = mk("ImageLabel", {
 		BackgroundTransparency = 1, Image = cfg.BackgroundImage or "", ImageTransparency = cfg.BackgroundTransparency or 0.85,
 		Size = UDim2.fromScale(1, 1), ZIndex = 0, Parent = frame,
@@ -1963,16 +2009,21 @@ function Hako:Window(cfg)
 		if id ~= nil then bgImg.Image = type(id) == "number" and ("rbxassetid://" .. id) or id end
 		if trans ~= nil then bgImg.ImageTransparency = trans end
 	end
+	local winScale = Instance.new("UIScale")
+	winScale.Parent = frame
 	function win:Toggle()
 		if win._open then
 			win._open = false
 			tw(frame, { GroupTransparency = 1 }, 0.13)
+			tw(winScale, { Scale = 0.96 }, 0.13)
 			task.delay(0.13, function() if not win._open then frame.Visible = false glow.Visible = false end end)
 		else
 			win._open = true
 			frame.Visible = true
 			glow.Visible = true
-			tw(frame, { GroupTransparency = Hako.WindowTransparency }, 0.15)
+			winScale.Scale = 0.96
+			tw(frame, { GroupTransparency = Hako.WindowTransparency }, 0.16)
+			tw(winScale, { Scale = 1 }, 0.2)
 		end
 	end
 	local find = mk("TextButton", {
@@ -2111,7 +2162,7 @@ function Hako:FloatingPanel(name, cfg)
 	local body = mk("ScrollingFrame", {
 		BackgroundTransparency = 1, BorderSizePixel = 0, Position = UDim2.fromOffset(6, 36),
 		Size = UDim2.new(1, -12, 1, -42), CanvasSize = UDim2.new(0, 0, 0, 0), AutomaticCanvasSize = Enum.AutomaticSize.Y,
-		ScrollBarThickness = 3, ScrollBarImageColor3 = ink.line, Parent = frame,
+		ScrollBarThickness = 3, ScrollBarImageColor3 = ink.accent, Parent = frame,
 	})
 	mk("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }).Parent = body
 	local panel = setmetatable({ holder = body, _frame = frame, _title = name }, Group)
