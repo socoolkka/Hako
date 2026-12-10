@@ -44,17 +44,6 @@ local function hover(btn, normal, lit)
 	btn.MouseLeave:Connect(function() btn.BackgroundColor3 = normal end)
 end
 
-local function pressScale(btn)
-	local sc = Instance.new("UIScale")
-	sc.Parent = btn
-	btn.InputBegan:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-			tw(sc, { Scale = 0.97 }, 0.08)
-		end
-	end)
-	btn.InputEnded:Connect(function() tw(sc, { Scale = 1 }, 0.14) end)
-end
-
 local function new(class, props, kids)
 	local o = Instance.new(class)
 	for k, v in pairs(props or {}) do o[k] = v end
@@ -592,7 +581,6 @@ function Group:Button(text, cfg)
 		Text = text, TextColor3 = cfg.Risky and Color3.fromRGB(230, 70, 55) or ink.text, TextSize = 13, Parent = row,
 	})
 	hover(row, ink.row, Color3.fromRGB(40, 40, 40))
-	pressScale(b)
 	local armed = false
 	b.MouseButton1Click:Connect(function()
 		if cfg.Double and not armed then
@@ -1462,12 +1450,19 @@ function Group:Graph(text, cfg)
 	return note(self, text, obj, row)
 end
 
+local searchBack
 function Hako:Search()
 	closePopups()
+	if searchBack then
+		searchBack:Destroy()
+		searchBack = nil
+		return
+	end
 	local back = mk("TextButton", {
 		BackgroundColor3 = Color3.fromRGB(0, 0, 0), BackgroundTransparency = 0.4, Text = "", AutoButtonColor = false,
 		Size = UDim2.fromScale(1, 1), ZIndex = 50, Parent = gui,
 	})
+	searchBack = back
 	local box = mk("CanvasGroup", {
 		BackgroundColor3 = ink.box, BorderSizePixel = 0, Stroke = ink.line, Corner = 5,
 		AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 56),
@@ -1507,6 +1502,7 @@ function Hako:Search()
 				})
 				new("UIPadding", { PaddingLeft = UDim.new(0, 8) }).Parent = b
 				b.MouseButton1Click:Connect(function()
+					searchBack = nil
 					back:Destroy()
 					if g._tab then g._tab:Show() end
 					local row = e.obj._row
@@ -1529,7 +1525,7 @@ function Hako:Search()
 		if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then return end
 		local p, s = box.AbsolutePosition, box.AbsoluteSize
 		local inside = input.Position.X >= p.X and input.Position.X <= p.X + s.X and input.Position.Y >= p.Y and input.Position.Y <= p.Y + s.Y
-		if not inside then back:Destroy() end
+		if not inside then searchBack = nil back:Destroy() end
 	end)
 end
 
@@ -1678,6 +1674,8 @@ end
 
 function Win:SetTabPosition(pos, silent)
 	self._tabPos = pos
+	self.tabLayout.HorizontalAlignment = Enum.HorizontalAlignment.Left
+	self.tabLayout.VerticalAlignment = Enum.VerticalAlignment.Top
 	local side, content, footer = self.side, self.content, self.footer
 	if pos == "Right" then
 		side.AnchorPoint = Vector2.new(1, 0)
@@ -1740,7 +1738,6 @@ function Win:Tab(name, icon)
 	end
 	layoutTabBtn(self, tab)
 	hover(btn, ink.bg, ink.row)
-	pressScale(btn)
 	btn.MouseButton1Click:Connect(function() tab:Show() end)
 	table.insert(self.tabs, tab)
 	if #self.tabs == 1 then tab:Show() end
@@ -1939,7 +1936,6 @@ function Hako:CustomButton(name, cfg)
 	})
 	btn.Visible = saved.visible ~= false and cfg.Visible ~= false
 	obj.btn = btn
-	pressScale(btn)
 	local function paint()
 		if cfg.Toggle and obj.State then
 			btn.BackgroundColor3 = ink.accent
