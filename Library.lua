@@ -1521,6 +1521,7 @@ function Hako:Search()
 	end
 	input:GetPropertyChangedSignal("Text"):Connect(function() fill(input.Text:lower()) end)
 	fill("")
+	task.defer(function() input:CaptureFocus() end)
 	back.InputBegan:Connect(function(input)
 		if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then return end
 		local p, s = box.AbsolutePosition, box.AbsoluteSize
