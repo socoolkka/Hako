@@ -44,42 +44,6 @@ local function hover(btn, normal, lit)
 	btn.MouseLeave:Connect(function() btn.BackgroundColor3 = normal end)
 end
 
-local iconsModule, iconsFailed
-local iconCache = {}
-local function resolveIcon(icon)
-	if type(icon) == "number" then return "rbxassetid://" .. icon end
-	if type(icon) ~= "string" then return nil end
-	if icon:find("rbxasset", 1, true) or icon:find("://", 1, true) then return icon end
-	if iconCache[icon] ~= nil then return iconCache[icon] or nil end
-	if not iconsModule and not iconsFailed then
-		local ok, mod = pcall(function()
-			return loadstring(game:HttpGet("https://raw.githubusercontent.com/Footagesus/Icons/main/Main-v2.lua"))()
-		end)
-		if ok and type(mod) == "table" and mod.GetIcon then
-			iconsModule = mod
-			pcall(function() mod.SetIconsType("lucide") end)
-		else
-			iconsFailed = true
-		end
-	end
-	local asset
-	if iconsModule then
-		local ok, got = pcall(function() return iconsModule.GetIcon(icon) end)
-		if ok and type(got) == "string" and got ~= "" then asset = got end
-	end
-	iconCache[icon] = asset or false
-	return asset
-end
-
-local function iconImage(parent, icon, size)
-	local asset = resolveIcon(icon)
-	if not asset then return nil end
-	return mk("ImageLabel", {
-		BackgroundTransparency = 1, Image = asset, ImageColor3 = ink.dim,
-		Size = UDim2.fromOffset(size, size), ZIndex = 2, ScaleType = Enum.ScaleType.Fit, Parent = parent,
-	})
-end
-
 local function new(class, props, kids)
 	local o = Instance.new(class)
 	for k, v in pairs(props or {}) do o[k] = v end
@@ -167,6 +131,42 @@ local function repaintTheme()
 		local b = colorBinds[i]
 		if b.o.Parent then b.o[b.prop] = ink[b.key] else table.remove(colorBinds, i) end
 	end
+end
+
+local iconsModule, iconsFailed
+local iconCache = {}
+local function resolveIcon(icon)
+	if type(icon) == "number" then return "rbxassetid://" .. icon end
+	if type(icon) ~= "string" then return nil end
+	if icon:find("rbxasset", 1, true) or icon:find("://", 1, true) then return icon end
+	if iconCache[icon] ~= nil then return iconCache[icon] or nil end
+	if not iconsModule and not iconsFailed then
+		local ok, mod = pcall(function()
+			return loadstring(game:HttpGet("https://raw.githubusercontent.com/Footagesus/Icons/main/Main-v2.lua"))()
+		end)
+		if ok and type(mod) == "table" and mod.GetIcon then
+			iconsModule = mod
+			pcall(function() mod.SetIconsType("lucide") end)
+		else
+			iconsFailed = true
+		end
+	end
+	local asset
+	if iconsModule then
+		local ok, got = pcall(function() return iconsModule.GetIcon(icon) end)
+		if ok and type(got) == "string" and got ~= "" then asset = got end
+	end
+	iconCache[icon] = asset or false
+	return asset
+end
+
+local function iconImage(parent, icon, size)
+	local asset = resolveIcon(icon)
+	if not asset then return nil end
+	return mk("ImageLabel", {
+		BackgroundTransparency = 1, Image = asset, ImageColor3 = ink.dim,
+		Size = UDim2.fromOffset(size, size), ZIndex = 2, ScaleType = Enum.ScaleType.Fit, Parent = parent,
+	})
 end
 
 local function label(parent, text, size, color)
