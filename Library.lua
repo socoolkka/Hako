@@ -759,6 +759,19 @@ local function loadLayout()
 	end
 end
 
+local function applyNotifyPos()
+	if not gui then return end
+	local holder = gui:FindFirstChild("notes")
+	if not holder then return end
+	holder.AnchorPoint = Hako.NotifyAnchor
+	holder.Position = UDim2.new(Hako.NotifyAnchor.X, Hako.NotifyOffset.X, Hako.NotifyAnchor.Y, Hako.NotifyOffset.Y)
+	local layout = holder:FindFirstChildOfClass("UIListLayout")
+	if layout then
+		layout.VerticalAlignment = Hako.NotifyAnchor.Y >= 0.5 and Enum.VerticalAlignment.Bottom or Enum.VerticalAlignment.Top
+		layout.HorizontalAlignment = Hako.NotifyAnchor.X >= 0.5 and Enum.HorizontalAlignment.Right or Enum.HorizontalAlignment.Left
+	end
+end
+
 local function setUi(key, value)
 	layoutData.ui[key] = value
 end
