@@ -1,0 +1,213 @@
+Hako UI Library - API reference for AI code generation
+=======================================================
+
+Load:
+  local Hako = loadstring(game:HttpGet("https://raw.githubusercontent.com/socoolkka/Hako/main/Library.lua"))()
+The library returns the Hako table. It does NOT register itself in getgenv,
+does NOT auto-save, and does NOT auto-load anything. Files are written only by
+Hako:Save (config) and Hako:SaveTheme (theme).
+
+Structure: Window -> Tab -> Group -> elements.
+Values live in Hako.Flags[flag]. Every element returns an object with
+obj.Value, obj:Set(value, silent), obj:OnChanged(fn). Callback in cfg fires
+on change; OnChanged can be attached later, multiple times.
+
+Window
+------
+local win = Hako:Window({
+  Title = "my script",          -- title bar text
+  Footer = "v1",                -- small text bottom of the window (optional)
+  Folder = "myscript",          -- config/theme folder (default "Hako")
+  ThemesFolder = "myscript/themes", -- optional, default Folder.."/themes"
+  Size = Vector2.new(580, 430), -- optional
+  ToggleKey = Enum.KeyCode.RightShift, -- optional, default RightShift
+  TabPosition = "Left",         -- "Left" | "Right" | "Top"
+  ButtonText = "menu",          -- mobile open/close button text (default Title)
+  GuiName = "Hako",             -- ScreenGui name
+  Cursor = true,                -- true = built-in arrow cursor, or an image id
+  Font = Enum.Font.Code, TextScale = 1, Transparency = 0,
+  AccentSpeed = 0.12,           -- accent gradient flow speed, 0 = still
+  DragGhost = true,             -- ghost outline while dragging the window
+  NotifyAnchor = Vector2.new(1, 0), NotifyOffset = Vector2.new(-10, 10),
+  BackgroundImage = "rbxassetid://...", BackgroundTransparency = 0.85,
+})
+win:Toggle()                    -- show/hide (fade only)
+win:SetTabPosition("Top")
+win:SetBackground(imageIdOrNil, transparency)
+win:Notify(...)                 -- same as Hako:Notify
+
+Tabs and groups
+---------------
+local tab = win:Tab("Main")                 -- second arg = icon image id (optional)
+local tab2 = win:Tab("Visual", "rbxassetid://123")
+local group = tab:Group("Aim", "left")      -- side is "left" or "right"
+local g2 = tab:Group("Box", "left", { TickColor = Color3.fromRGB(255,0,0) })
+local g3 = tab:Group("Box", "left", { Tick = false, Collapsed = true })
+Groups collapse by tapping their header (chevron on the right).
+local tb = tab:TabBox("right")              -- mini tabs inside a column
+tb:Tab("A"):Toggle("In tabbox", { Flag = "tb1" })
+
+Elements (all take a cfg table; Flag defaults to the text - see pitfalls)
+-------------------------------------------------------------------------
+group:Toggle("Enabled", { Flag = "aim", Default = false, Callback = function(v) end })
+group:Slider("Smooth", { Flag = "smooth", Min = 1, Max = 30, Default = 8, Step = 1,
+  Prefix = "", FormatDisplayValue = function(v) return v .. "x" end, Callback = ... })
+  -- tap the value to type it in
+group:Dropdown("Part", { Flag = "part", Values = {"Head","Torso"}, Default = "Head",
+  Multi = false, Searchable = true, AllowNull = false, Callback = ... })
+group:Dropdown("Target", { Flag = "target", SpecialType = "Player", ExcludeLocalPlayer = true })
+  -- SpecialType = "Player" or "Team" fills Values automatically
+  -- dropdown stays OPEN after selecting; tap outside or the button again to close
+  -- Multi = true -> Value is a table of selected strings
+group:Input("Name", { Flag = "name", Default = "", Placeholder = "...",
+  Numeric = false, Finished = false, MaxLength = 16, Callback = function(v) end })
+  -- Finished = true -> Callback only on Enter/focus lost
+group:Button("Run", function() end)
+group:Button("Risky", { Double = true, Callback = function() end }) -- tap twice to confirm
+group:Label("text")
+group:Paragraph("Title", "long wrapped text")
+group:Code("print('hi')")
+group:Divider()
+local graph = group:Graph("FPS", { Min = 0, Max = 120, Height = 48 })
+graph:Push(value)
+group:Color("Chams", { Flag = "chams", Default = Color3.fromRGB(120,80,255),
+  Transparency = 0, Side = "Left", Callback = function(color) end })
+  -- Side = "Left" | "Right" chooses which side the picker panel opens on
+group:Keybind("Menu key", { Flag = "menukey", Default = "RightShift", Mode = "Toggle",
+  Callback = function(state) end })
+
+Attachments (on Toggle and Label objects)
+-----------------------------------------
+local t = group:Toggle("Enabled", { Flag = "aim" })
+local col = t:AddColorPicker("AimColor", { Flag = "aimcol", Default = Color3.fromRGB(205,62,44), Transparency = 0 })
+local key = t:AddKeyPicker("AimKey", { Flag = "aimkey", Default = "E", Mode = "Hold",
+  SyncToggleState = false, Callback = function(state) end })
+local btn = group:Button("Run", function() end)
+btn:AddButton("Sub", function() end)        -- second button on the same row
+
+Color objects: obj.Value (Color3), obj.Transparency, obj.Gradient
+  obj:Set(color), obj:SetRGB(r,g,b), obj:SetGradient(stops), obj:OpenPicker()
+  Gradient = { Stops = {{Offset=0, Color=...}, ...}, Rotation = 0, From = ..., To = ... }
+  Also mirrored to Hako.Flags[flag.."Gradient"] and Hako.Flags[flag.."Transparency"].
+  The picker has a gradient editor at the top: tap bar to add a stop (max 10),
+  drag flags to move, tap a stop then edit its color, x deletes. There is no
+  on/off switch: touching the bar/flags/Rot commits it as a gradient.
+
+Key objects: obj.Value (key name string), obj:GetState() -> bool,
+  obj:Set("E"), obj:SetMode("Press"|"Toggle"|"Hold"|"Always"), obj:OnClick(fn)
+  Default can be "MB1"/"MB2" for mouse buttons. Mode is changed by right-click
+  on PC; on mobile the mode is fixed by cfg.
+
+Depbox (conditional visibility)
+-------------------------------
+local dep = group:Depbox()
+dep:Slider("FOV", { Flag = "fov", Min = 10, Max = 360, Default = 90 })
+dep:SetupDependency({ { toggleObj, true } })   -- list of {object, requiredValue}
+
+Custom buttons and floating panels
+----------------------------------
+local jump = Hako:CustomButton("Jump", {
+  Label = "Jump", Toggle = true, Color = Color3.fromRGB(26,26,26),
+  Size = 64, Shape = "Square",        -- or "Circle"
+  X = 16, Y = 200, Visible = true,
+  Callback = function(on) end,        -- Toggle=true passes state; else no arg
+})
+jump:SetVisible(bool) jump:SetColor(c) jump:SetSize(n) jump:SetLabel(s)
+jump:SetShape("Circle") jump:SetState(bool) jump:Destroy()
+-- drag to move (8px threshold), tap to fire. Position/state/appearance are
+-- kept in memory and written into the config on Hako:Save.
+
+local panel = Hako:FloatingPanel("My Panel", { Width = 230, Height = 260, X = 90, Y = 160 })
+panel:Toggle("Fly", { Flag = "fly" })  -- panel takes the same element methods as Group
+panel:Show() panel:Hide() panel:Toggle()
+
+Built-in tabs
+-------------
+win:UITab("UI")          -- config + theme + colors + appearance + notifications
+win:ConfigTab("Config")  -- config only
+win:ThemeTab("Theme")    -- theme/colors only
+win:CustomizeTab("Customize") -- manage registered custom buttons/panels
+
+Config and theme (separate files, explicit save/load only)
+----------------------------------------------------------
+Hako:Save("default")     -- <Folder>/default.json ; returns bool
+Hako:Load("default")     -- apply values to existing elements; returns bool
+Hako:ListConfigs()       -- { "default", ... }
+Hako:SaveTheme("mine")   -- <Folder>/themes/mine.json
+Hako:LoadTheme("mine")   -- or a built-in: "Hako" "Midnight" "Sakura" "Forest" "Mono"
+Hako:ListThemes()
+Config files also carry custom button/panel layout, notification position and
+UI settings. Theme files carry only colors (palette + accent + accent gradient).
+Nothing is loaded automatically at startup: call Hako:Load / Hako:LoadTheme
+yourself, AFTER creating all elements and tabs.
+
+Accent and appearance
+---------------------
+Hako:SetAccent(Color3.fromRGB(205,62,44))
+Hako:SetAccentGradient({ {Offset=0, Color=...}, {Offset=1, Color=...} })
+Hako:BindAccent(colorObj)   -- theme accent follows that color picker live
+Hako:SetFont("Gotham")      -- Enum.Font name or Enum.Font value
+Hako:SetTextScale(1.1) Hako:SetCornerScale(1) Hako:SetStrokeScale(1)
+Hako.WindowTransparency = 0 -- 0..0.8
+Hako.AccentSpeed = 0.12
+Hako.DragGhost = true
+
+Notifications, dialog, search, watermark, cursor
+------------------------------------------------
+Hako:Notify("text")
+Hako:Notify({ Title = "hako", Text = "hello", Time = 3 })
+Hako:SetNotifyPosition(1, 0, -10, 10)  -- anchorX, anchorY, offsetX, offsetY
+Hako:SetNotifyFrom("Right")            -- "Right" | "Left" | "Top" | "Bottom"
+Hako:Dialog({ Title = "Sure?", Text = "...", Buttons = {
+  { Text = "Yes", Callback = function() end }, { Text = "No" } } })
+Hako:Search()               -- element search popup (also the find button)
+Hako:Watermark({ Text = "{name} | {fps} fps | {ping} ms", X = 10, Y = 48 })
+Hako:SetWatermarkVisible(true)
+Hako:SetCursor(true)        -- built-in arrow, accent-tinted, tap-aware on touch
+Hako:SetCursor("rbxassetid://123")  -- custom image
+Hako:SetCursor(nil)         -- restore system cursor
+Hako:Unload()               -- destroy UI; Hako.Unloaded becomes true
+
+Pitfalls (read these)
+---------------------
+1. ALWAYS set Flag explicitly. Flag defaults to the element text, so two
+   elements with the same text share one flag and overwrite each other.
+   Renaming a Flag breaks existing saved configs for that element.
+2. Call Hako:Load AFTER creating every element/tab. Loading earlier does
+   nothing for elements that do not exist yet. Same for LoadTheme if you
+   bound the accent to a picker (BindAccent re-applies the picker color).
+3. There is no auto-save and no autoload. Changing values, dragging buttons
+   or editing UI settings writes nothing until Hako:Save is called.
+4. Folder is decided by Window cfg. Set it there, before Save/Load.
+   Changing Folder later points at a different directory.
+5. Dropdown does not close on select (by design). Multi dropdown Value is a
+   table; single dropdown Value is a string (or nil with AllowNull).
+6. Color gradient and transparency are separate flags:
+   Flags[flag] = Color3, Flags[flag.."Gradient"], Flags[flag.."Transparency"].
+   Do not expect the Callback color argument to contain the gradient.
+7. Keybind Callback receives the state (bool), not the key. Read the key
+   from obj.Value and the live state from obj:GetState().
+8. Toggle Callback receives the new bool. Slider Callback receives a number.
+   Input Callback receives a string even with Numeric = true.
+9. Group side must be "left" or "right" (anything else becomes "left").
+   TabBox takes the side as its only argument: tab:TabBox("right").
+10. Depbox dependencies are { {object, value}, ... } - a list of pairs,
+    not a single pair. The object must have .Value and :OnChanged.
+11. CustomButton with Toggle=false fires Callback with no argument on tap;
+    with Toggle=true it flips state first, then passes the new state.
+    Dragging a custom button does not fire it (8px tap threshold).
+12. Dialog Buttons are tables { Text = "...", Callback = fn }, not strings.
+13. Notify position is anchor + offset: (1,0,-10,10) is top-right with a
+    10px margin. Slide direction is separate (SetNotifyFrom).
+14. On mobile there is no RightShift: a small open/close button is shown
+    automatically when TouchEnabled. Keybind mode cannot be changed by
+    touch (right-click only), so set Mode in cfg.
+15. Element objects from a Depbox/FloatingPanel/TabBox work like group
+    elements, but their flags still need to be unique across the whole UI.
+16. Hako:Unload destroys the GUI. Do not reuse element objects after it;
+    re-load the library for a fresh UI.
+17. Internal UI-tab elements use flags starting with "__" and are excluded
+    from configs. Do not use "__" flags in your own elements.
+18. The window drag is ghost+teleport: while dragging only an outline
+    moves, the window jumps there on release. This is intended behavior,
+    not lag. Panels and custom buttons drag normally.
