@@ -45,4 +45,4 @@ API の全容と注意点は [For ai.txt](For%20ai.txt) にまとめてありま
 
 ## ライセンス
 
-MIT License（[LICENSE](LICENSE)）
+使用は自由ですが、改造・再配布は禁止です（[LICENSE](LICENSE)）
