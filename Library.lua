@@ -2966,7 +2966,7 @@ wrapTab = function(tab)
 			warnPara = warnGroup:Paragraph(cfg.Title or "Warning", cfg.Text or "")
 		else
 			warnGroup.holder.Visible = true
-			if warnPara and warnPara.Set then warnPara:Set(cfg.Text or "") end
+			if warnPara and warnPara.SetText then warnPara:SetText(cfg.Text or "") end
 		end
 	end
 	function methods:AddKeyBox(fn)
