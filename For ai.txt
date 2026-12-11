@@ -217,3 +217,31 @@ Pitfalls (read these)
 19. The window drag is ghost+teleport: while dragging only an outline
     moves, the window jumps there on release. This is intended behavior,
     not lag. Panels and custom buttons drag normally.
+
+Obsidian / Linoria compatibility
+--------------------------------
+Scripts written for Obsidian (or LinoriaLib) run on Hako by only changing
+the repo URL:
+  local repo = "https://raw.githubusercontent.com/socoolkka/Hako/main/"
+  local Library = loadstring(game:HttpGet(repo .. "Library.lua"))()
+  local ThemeManager = loadstring(game:HttpGet(repo .. "addons/ThemeManager.lua"))()
+  local SaveManager = loadstring(game:HttpGet(repo .. "addons/SaveManager.lua"))()
+Supported: CreateWindow, AddTab (positional and table form, lucide icons),
+AddKeyTab/AddKeyBox, AddGroupbox/AddLeftGroupbox/AddRightGroupbox,
+AddTabbox/AddLeftTabbox/AddRightTabbox, AddToggle/AddCheckbox, AddSlider
+(Rounding/Suffix/Prefix/FormatDisplayValue), AddInput, AddDropdown (index
+Default, Multi map values, dictionary Values, SpecialType Player/Team,
+SetValues, AllowNull), AddButton (Func, DoubleClick, sub-buttons),
+AddLabel (all forms), AddDivider, AddDependencyBox/SetupDependency,
+AddColorPicker (SetValueRGB, Transparency), AddKeyPicker (MB1/MB2, modes,
+SyncToggleState, GetState, OnClick, SetValue({key, mode})),
+Library.Toggles / Library.Options with .Value, :SetValue, :OnChanged,
+Library:Notify (string and table form), Library:Unload, Library:OnUnload,
+Library.Scheme (AccentColor etc. mapped to the Hako theme),
+Library:SetNotifySide, Library:AddDraggableLabel.
+ThemeManager: SetLibrary/SetFolder/ApplyToTab/ApplyToGroupbox (built-in
+themes are Hako/Midnight/Sakura/Forest/Mono, custom themes save/load).
+SaveManager: SetLibrary/SetFolder/SetSubFolder/IgnoreThemeSettings/
+SetIgnoreIndexes/BuildConfigSection/LoadAutoloadConfig (autoload.txt).
+Not reproduced: Obsidian-only extras such as AddViewport/AddImage/AddVideo,
+sub-tabs, snapping, and the keybind menu.

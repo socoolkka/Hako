@@ -2616,4 +2616,356 @@ function Hako:Unload()
 	if gui then gui:Destroy() gui = nil end
 end
 
+Hako.Toggles = {}
+Hako.Options = {}
+Hako.Scheme = setmetatable({}, {
+	__index = function(_, k)
+		if k == "AccentColor" then return ink.accent end
+		if k == "BackgroundColor" then return ink.bg end
+		if k == "MainColor" then return ink.box end
+		if k == "OutlineColor" then return ink.line end
+		if k == "FontColor" then return ink.text end
+		if k == "Font" then return Hako.Font end
+		if k == "RedColor" or k == "DestructiveColor" then return Color3.fromRGB(220, 38, 38) end
+		if k == "DarkColor" then return Color3.new(0, 0, 0) end
+		if k == "WhiteColor" then return Color3.new(1, 1, 1) end
+		return nil
+	end,
+	__newindex = function(_, k, v)
+		if k == "AccentColor" then Hako:SetAccent(v)
+		elseif k == "BackgroundColor" then ink.bg = v repaintTheme()
+		elseif k == "MainColor" then ink.box = v repaintTheme()
+		elseif k == "OutlineColor" then ink.line = v repaintTheme()
+		elseif k == "FontColor" then ink.text = v repaintTheme()
+		elseif k == "Font" then Hako:SetFont(v) end
+	end,
+})
+
+local unloadCbs = {}
+function Hako:OnUnload(fn) table.insert(unloadCbs, fn) end
+local origUnload = Hako.Unload
+function Hako:Unload()
+	for _, fn in ipairs(unloadCbs) do pcall(fn) end
+	origUnload(Hako)
+end
+
+function Hako:SetNotifySide(side)
+	local map = {
+		Left = { 0, 0.5, 10, 0 }, Right = { 1, 0, -10, 10 },
+		TopLeft = { 0, 0, 10, 10 }, TopRight = { 1, 0, -10, 10 },
+		BottomLeft = { 0, 1, 10, -10 }, BottomRight = { 1, 1, -10, -10 },
+	}
+	local m = map[side]
+	if m then Hako:SetNotifyPosition(m[1], m[2], m[3], m[4]) end
+end
+function Hako:SetDPIScale(_) end
+function Hako:AddDraggableLabel(text)
+	Hako:Watermark({ Text = text })
+	return { SetText = function(_, t) Hako:Watermark({ Text = t }) end }
+end
+
+local function wrapElement(obj, kind, extra)
+	if not obj.SetValue then
+		function obj:SetValue(v, silent) obj:Set(v, silent) end
+	end
+	if kind == "color" and not obj.SetValueRGB then
+		function obj:SetValueRGB(c) obj:Set(c) end
+	end
+	if kind == "key" then
+		obj.Modifiers = obj.Modifiers or {}
+		local origSet = obj.Set
+		function obj:SetValue(v)
+			if type(v) == "table" then
+				if v[1] then origSet(obj, v[1]) end
+				if v[2] and obj.SetMode then obj:SetMode(v[2]) end
+			else
+				origSet(obj, v)
+			end
+		end
+	end
+	if extra then for k, v in pairs(extra) do obj[k] = v end end
+	return obj
+end
+
+local wrapGroup, wrapTab
+
+local function addAttachments(obj)
+	local origColor, origKey = obj.AddColorPicker, obj.AddKeyPicker
+	if origColor then
+		function obj:AddColorPicker(id, cfg)
+			cfg = cfg or {}
+			local c = origColor(obj, id, {
+				Flag = id, Default = cfg.Default, Transparency = cfg.Transparency,
+				Callback = cfg.Callback,
+			})
+			Hako.Options[id] = wrapElement(c, "color")
+			return Hako.Options[id]
+		end
+	end
+	if origKey then
+		function obj:AddKeyPicker(id, cfg)
+			cfg = cfg or {}
+			local k = origKey(obj, id, {
+				Flag = id, Default = cfg.Default, Mode = cfg.Mode,
+				SyncToggleState = cfg.SyncToggleState, Callback = cfg.Callback,
+				ChangedCallback = cfg.ChangedCallback,
+			})
+			Hako.Options[id] = wrapElement(k, "key")
+			return Hako.Options[id]
+		end
+	end
+	return obj
+end
+
+wrapGroup = function(group)
+	local w = { _hako = group }
+	local methods = {}
+	function methods:AddToggle(id, cfg)
+		cfg = cfg or {}
+		local t = group:Toggle(cfg.Text or id, {
+			Flag = id, Default = cfg.Default, Callback = cfg.Callback,
+		})
+		Hako.Toggles[id] = addAttachments(wrapElement(t, "toggle"))
+		return Hako.Toggles[id]
+	end
+	methods.AddCheckbox = methods.AddToggle
+	function methods:AddSlider(id, cfg)
+		cfg = cfg or {}
+		local step = cfg.Rounding and (10 ^ -cfg.Rounding) or cfg.Step
+		local s = group:Slider(cfg.Text or id, {
+			Flag = id, Min = cfg.Min, Max = cfg.Max, Default = cfg.Default, Step = step,
+			Prefix = cfg.Prefix, Suffix = cfg.Suffix, Callback = cfg.Callback,
+			FormatDisplayValue = cfg.FormatDisplayValue and function(v)
+				return cfg.FormatDisplayValue(s, v)
+			end or nil,
+		})
+		Hako.Options[id] = wrapElement(s, "slider")
+		return Hako.Options[id]
+	end
+	function methods:AddInput(id, cfg)
+		cfg = cfg or {}
+		local i = group:Input(cfg.Text or id, {
+			Flag = id, Default = cfg.Default, Numeric = cfg.Numeric, Finished = cfg.Finished,
+			Placeholder = cfg.Placeholder, MaxLength = cfg.MaxLength, Callback = cfg.Callback,
+		})
+		Hako.Options[id] = wrapElement(i, "input")
+		return Hako.Options[id]
+	end
+	function methods:AddDropdown(id, cfg)
+		cfg = cfg or {}
+		local values, keyOf = cfg.Values, nil
+		if values and not cfg.SpecialType then
+			local isDict = false
+			for k in pairs(values) do if type(k) ~= "number" then isDict = true break end end
+			if isDict then
+				keyOf = {}
+				local labels = {}
+				for k, label in pairs(values) do
+					table.insert(labels, label)
+					keyOf[label] = k
+				end
+				values = labels
+			end
+		end
+		local default = cfg.Default
+		if type(default) == "number" and values then default = values[default] end
+		if keyOf and default ~= nil and values then
+			for label, k in pairs(keyOf) do if k == default then default = label break end end
+		end
+		local function convert(v)
+			if cfg.Multi then
+				local map = {}
+				if type(v) == "table" then
+					for _, item in ipairs(v) do map[keyOf and keyOf[item] or item] = true end
+				end
+				return map
+			end
+			if keyOf and v ~= nil then return keyOf[v] end
+			return v
+		end
+		local d = group:Dropdown(cfg.Text or id, {
+			Flag = id, Values = values, Default = default, Multi = cfg.Multi,
+			Searchable = cfg.Searchable, AllowNull = cfg.AllowNull,
+			SpecialType = cfg.SpecialType, ExcludeLocalPlayer = cfg.ExcludeLocalPlayer,
+			Callback = cfg.Callback and function(v) cfg.Callback(convert(v)) end or nil,
+		})
+		local proxy = setmetatable({}, {
+			__index = function(_, k)
+				if k == "Value" then return convert(d.Value) end
+				local v = d[k]
+				if type(v) == "function" then return function(_, ...) return v(d, ...) end end
+				return v
+			end,
+			__newindex = function(_, k, v) d[k] = v end,
+		})
+		function proxy:SetValue(v)
+			if cfg.Multi and type(v) == "table" then
+				local arr = {}
+				for item, on in pairs(v) do
+					if on then
+						local label = item
+						if keyOf then
+							for l, kk in pairs(keyOf) do if kk == item then label = l break end end
+						end
+						table.insert(arr, label)
+					end
+				end
+				d:Set(arr)
+			else
+				local label = v
+				if keyOf and v ~= nil then
+					for l, kk in pairs(keyOf) do if kk == v then label = l break end end
+				end
+				d:Set(label)
+			end
+		end
+		function proxy:OnChanged(fn)
+			d:OnChanged(function(v) fn(convert(v)) end)
+		end
+		Hako.Options[id] = proxy
+		return proxy
+	end
+	function methods:AddButton(a, b)
+		local text, func, double
+		if type(a) == "table" then
+			text, func, double = a.Text, a.Func or a.Callback, a.DoubleClick
+		else
+			text, func = a, b
+		end
+		local btn = group:Button(text, { Double = double, Callback = func })
+		local origAdd = btn.AddButton
+		function btn:AddButton(a2, b2)
+			local t2, f2, d2
+			if type(a2) == "table" then t2, f2, d2 = a2.Text, a2.Func or a2.Callback, a2.DoubleClick
+			else t2, f2 = a2, b2 end
+			return origAdd(btn, t2, { Double = d2, Callback = f2 })
+		end
+		return btn
+	end
+	function methods:AddLabel(a, b, c)
+		local id, text
+		if type(a) == "string" and type(b) == "table" then
+			id, text = a, b.Text
+		elseif type(c) == "string" then
+			id, text = c, a
+		else
+			text = a
+		end
+		local l = group:Label(text or "")
+		addAttachments(wrapElement(l, "label"))
+		if id then Hako.Options[id] = l end
+		return l
+	end
+	function methods:AddDivider()
+		return group:Divider()
+	end
+	function methods:AddDependencyBox()
+		local dep = group:Depbox()
+		return wrapGroup(dep)
+	end
+	function methods:SetupDependency(deps)
+		local converted = {}
+		for _, pair in ipairs(deps) do
+			table.insert(converted, { pair[1], pair[2] })
+		end
+		group:SetupDependency(converted)
+	end
+	return setmetatable(w, {
+		__index = function(_, k)
+			if methods[k] then return methods[k] end
+			local v = group[k]
+			if type(v) == "function" then return function(_, ...) return v(group, ...) end end
+			return v
+		end,
+	})
+end
+
+wrapTab = function(tab)
+	local w = { _hako = tab }
+	local methods = {}
+	local function sideOf(s)
+		if s == 2 or (type(s) == "string" and s:lower() == "right") then return "right" end
+		return "left"
+	end
+	function methods:AddGroupbox(a, b)
+		local name, side, icon, collapsed
+		if type(a) == "table" then
+			name, side, icon, collapsed = a.Name, sideOf(a.Side), a.IconName or a.Icon, a.Collapsed
+		else
+			name, side, icon = a, "left", b
+		end
+		return wrapGroup(tab:Group(name or "", side, { Icon = icon, Collapsed = collapsed }))
+	end
+	function methods:AddLeftGroupbox(name, icon)
+		return wrapGroup(tab:Group(name or "", "left", { Icon = icon }))
+	end
+	function methods:AddRightGroupbox(name, icon)
+		return wrapGroup(tab:Group(name or "", "right", { Icon = icon }))
+	end
+	function methods:AddTabbox(a)
+		local side = type(a) == "table" and sideOf(a.Side) or "left"
+		local tb = tab:TabBox(side)
+		local tw2 = { _hako = tb }
+		function tw2:AddTab(name)
+			return wrapGroup(tb:Tab(name))
+		end
+		return tw2
+	end
+	function methods:AddLeftTabbox() return methods.AddTabbox(w, { Side = "Left" }) end
+	function methods:AddRightTabbox() return methods.AddTabbox(w, { Side = "Right" }) end
+	function methods:UpdateWarningBox(_) end
+	function methods:AddKeyBox(fn)
+		local g = wrapGroup(tab:Group("Key", "left"))
+		g:AddInput("HakoKeyBox", {
+			Text = "Key", Placeholder = "enter key", Finished = true,
+			Callback = function(v) if fn then fn(v) end end,
+		})
+		return g
+	end
+	return setmetatable(w, {
+		__index = function(_, k)
+			if methods[k] then return methods[k] end
+			local v = tab[k]
+			if type(v) == "function" then return function(_, ...) return v(tab, ...) end end
+			return v
+		end,
+	})
+end
+
+function Hako:CreateWindow(cfg)
+	cfg = cfg or {}
+	local win = Hako:Window({
+		Title = cfg.Title, Footer = cfg.Footer, Size = cfg.Size,
+		BackgroundImage = cfg.BackgroundImage ~= "" and cfg.BackgroundImage or nil,
+		Cursor = cfg.ShowCustomCursor and true or nil,
+		Font = cfg.Font,
+	})
+	if cfg.NotifySide then Hako:SetNotifySide(cfg.NotifySide) end
+	local w = { _hako = win, Tabs = {} }
+	function w:AddTab(a, icon)
+		local name = a
+		if type(a) == "table" then name, icon = a.Name, a.Icon end
+		local tab = wrapTab(win:Tab(name, icon))
+		w.Tabs[name] = tab
+		return tab
+	end
+	function w:AddKeyTab(name)
+		return w:AddTab(name, "key")
+	end
+	function w:Toggle() win:Toggle() end
+	function w:ChangeTitle(_) end
+	function w:SetFooter(_) end
+	function w:SetAlwaysOnTop(_) end
+	function w:SetCornerRadius(r) Hako:SetCornerScale(r / 4 * 1.3) end
+	return w
+end
+
+local origNotify = Hako.Notify
+function Hako:Notify(a, dur, ...)
+	if type(a) == "table" and a.Description ~= nil and a.Text == nil then
+		return origNotify(Hako, { Title = a.Title, Text = a.Description, Time = a.Time })
+	end
+	return origNotify(Hako, a, dur, ...)
+end
+
 return Hako
