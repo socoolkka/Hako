@@ -114,9 +114,11 @@ function Hako:SetGlow(v)
 			g.stroke.Transparency = 1 - Hako.Glow
 			g.stroke.Thickness = 1 + Hako.Glow * 2
 			if g.shadow then
-				g.shadow.BlurRadius = 6 + Hako.Glow * 34
-				g.shadow.Transparency = 1 - Hako.Glow * 0.8
-				g.shadow.Spread = Hako.Glow * 3
+				pcall(function()
+					g.shadow.BlurRadius = UDim.new(0, 6 + Hako.Glow * 34)
+					g.shadow.Transparency = 1 - Hako.Glow * 0.8
+					g.shadow.Spread = UDim.new(0, Hako.Glow * 3)
+				end)
 			end
 		else
 			table.remove(glowFrames, i)
@@ -1923,6 +1925,7 @@ function Hako:Window(cfg)
 	pcall(function()
 		glowShadow = Instance.new("UIShadow")
 		glowShadow.Color = ink.accent
+		glowShadow.Transparency = 1
 		glowShadow.Offset = UDim2.fromOffset(0, 0)
 		glowShadow.Parent = glow
 	end)
