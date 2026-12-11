@@ -850,6 +850,7 @@ local function applyUi()
 	if ui.dragSmooth ~= nil then Hako.DragSmooth = ui.dragSmooth end
 	if ui.dragGhost ~= nil then Hako.DragGhost = ui.dragGhost end
 	if ui.glow ~= nil then Hako:SetGlow(ui.glow) end
+	if ui.dpi and Hako.SetDPIScale then Hako:SetDPIScale(ui.dpi) end
 	local win = Hako._wins[#Hako._wins]
 	if win then
 		if ui.tabPos then win:SetTabPosition(ui.tabPos, true) end
@@ -1994,7 +1995,11 @@ function Hako:Window(cfg)
 		BackgroundTransparency = 1, BorderSizePixel = 0, AnchorPoint = Vector2.new(1, 1),
 		Position = UDim2.new(1, -2, 1, -2), Size = UDim2.fromOffset(20, 20), Parent = frame,
 	})
-	if not iconImage(grip, "move-diagonal-2", 14) then
+	local gripIcon = iconImage(grip, "move-diagonal-2", 14)
+	if gripIcon then
+		gripIcon.AnchorPoint = Vector2.new(1, 1)
+		gripIcon.Position = UDim2.new(1, -1, 1, -1)
+	else
 		for i = 0, 2 do
 			mk("Frame", {
 				BackgroundColor3 = ink.dim, BorderSizePixel = 0, AnchorPoint = Vector2.new(1, 1),
@@ -2013,7 +2018,8 @@ function Hako:Window(cfg)
 			local cam2 = workspace.CurrentCamera
 			local mx = cam2 and cam2.ViewportSize.X - 24 or 4000
 			local my = cam2 and cam2.ViewportSize.Y - 24 or 4000
-			frame.Size = UDim2.fromOffset(math.clamp(from.X.Offset + d.X, 460, mx), math.clamp(from.Y.Offset + d.Y, 300, my))
+			local k = 100 / (Hako.DPIScale or 100)
+			frame.Size = UDim2.fromOffset(math.clamp(from.X.Offset + d.X * k, 460, mx), math.clamp(from.Y.Offset + d.Y * k, 300, my))
 		end)
 		up = UIS.InputEnded:Connect(function(i) if i == input then move:Disconnect() up:Disconnect() end end)
 	end)

@@ -26,6 +26,22 @@ function ThemeManager:ApplyToGroupbox(group)
 			Callback = function(v) current = v end,
 		})
 	end
+	local raw = group._hako or group
+	for _, item in ipairs({
+		{ "Accent", "AccentColor" }, { "Background", "BackgroundColor" },
+		{ "Main", "MainColor" }, { "Outline", "OutlineColor" }, { "Font", "FontColor" },
+	}) do
+		local key = item[2]
+		raw:Color(item[1], {
+			Flag = "__scheme_" .. key,
+			Default = lib.Scheme[key],
+			Callback = function(col) lib.Scheme[key] = col end,
+		})
+	end
+	raw:Slider("DPI scale", {
+		Flag = "__dpi", Min = 50, Max = 150, Step = 5, Default = lib.DPIScale or 100, Suffix = "%",
+		Callback = function(v) lib:SetDPIScale(v) end,
+	})
 	if g.AddButton then
 		g:AddButton({ Text = "Apply theme", Func = function()
 			withFolder(self, function(l) l:LoadTheme(current) end)
