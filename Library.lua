@@ -3909,4 +3909,36 @@ end
 Hako.ShowChangelog = Hako.Changelog
 Hako.UpdateLog = Hako.Changelog
 
+function Hako:KeySystem(cfg)
+	cfg = cfg or {}
+	local win = Hako._wins[#Hako._wins]
+	if not win then return nil end
+	local tab = win:Tab(cfg.Title or "Key System", "key")
+	local g = tab:Group(cfg.Title or "Key System", "left", { Icon = "key" })
+	if cfg.Text then g:Paragraph(cfg.Title or "Key System", cfg.Text) end
+	local input = g:Input("Key", { Flag = "__key_input", Placeholder = "enter key" })
+	if cfg.Link then
+		g:Button("Get key", function()
+			if setclipboard then setclipboard(cfg.Link) end
+			Hako:Notify({ Title = "Key", Text = "link copied", Time = 3 })
+		end)
+	end
+	local obj = { Tab = tab, Verified = false }
+	g:Button("Verify", function()
+		local received = input.Value or ""
+		local ok = false
+		if cfg.Check then
+			ok = cfg.Check(received) and true or false
+		elseif cfg.Keys then
+			for _, k in ipairs(cfg.Keys) do if received == k then ok = true end end
+		elseif cfg.Key then
+			ok = received == cfg.Key
+		end
+		obj.Verified = ok
+		Hako:Notify({ Title = "Key", Text = ok and "verified" or "invalid key", Time = 3 })
+		if cfg.Callback then cfg.Callback(ok, received) end
+	end)
+	return obj
+end
+
 return Hako
