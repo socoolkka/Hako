@@ -47,7 +47,7 @@ API の全容と注意点は [For ai.txt](For%20ai.txt) にまとめてありま
 
 以下の UI ライブラリで作られたスクリプトは、読み込みリンクを Hako に変えるだけで動きます。
 
-Obsidian（ThemeManager / SaveManager 含む）/ LinoriaLib / Rayfield / Orion / WindUI / Fluent / Kavo / MacLib / Luna / DrRay / Venyx / MaterialLua / Bracket / Finity / DiscordLib / Solaris / Pepsis / Airstrike / Turtle / Wally
+Obsidian（ThemeManager / SaveManager 含む）/ LinoriaLib / Rayfield / Rayfield Gen2 / Orion / WindUI / Fluent / Fluent-Renewed / Kavo / MacLib / Luna / DrRay / Venyx / MaterialLua / Bracket / Finity / DiscordLib / Solaris / Pepsis / Airstrike / Turtle / Wally / Ligma / Neverlose / RXM / VibeUI / Flux / informant.wtf / Tokyo / Abyss / Gamesneeze / Jan / xsx / Octernal / Yun V2 / PPHud / Criminality / Venus
 
 ## ライセンス
 

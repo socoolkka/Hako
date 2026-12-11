@@ -2997,6 +2997,13 @@ local function syncCurrent(obj)
 	obj.CurrentValue = obj.Value
 	if obj.OnChanged then obj:OnChanged(function(v) obj.CurrentValue = v end) end
 	if not obj.Set then function obj:Set(v) obj:SetValue(v) end end
+	obj.value = obj.Value
+	if obj.OnChanged then obj:OnChanged(function(v) obj.value = v end) end
+	obj.MoveTo = obj.MoveTo or function() end
+	obj.MoveToTop = obj.MoveToTop or function() end
+	obj.MoveToBottom = obj.MoveToBottom or function() end
+	obj.MoveUp = obj.MoveUp or function() end
+	obj.MoveDown = obj.MoveDown or function() end
 	return obj
 end
 
@@ -3342,6 +3349,10 @@ local function facadeTab(tab)
 		"CreateLabel", "AddLabel", "Label", "CreateDivider", "Divider", "Code", "Header",
 		"NewLabel", "NewButton", "NewToggle", "NewSlider", "NewTextBox", "NewKeybind",
 		"NewDropdown", "NewColorPicker",
+		"addToggle", "addButton", "addSlider", "addDropdown", "addColorPicker",
+		"addKeybind", "addTextbox", "addLabel", "new_toggle", "new_button",
+		"new_slider", "new_dropdown", "new_textbox", "new_colorpicker",
+		"new_keybind", "new_label", "TextField", "ChipSet", "Seperator",
 	}) do groupMethods[name] = true end
 	for k, fn in pairs(m) do
 		if type(fn) == "function" then
@@ -3637,7 +3648,33 @@ function Hako:Window(cfg)
 		local win = origWindow(Hako, { Title = cfg, Cursor = true })
 		return facadeWindow(win, {})
 	end
+	cfg = cfg or {}
+	if cfg.Keybind ~= nil or cfg.name ~= nil or cfg.configuration ~= nil or cfg.ToggleKey ~= nil then
+		local win = origWindow(Hako, {
+			Title = cfg.Title or cfg.Name or cfg.name,
+			Footer = cfg.Subtitle or cfg.subtitle or cfg.Author,
+			Size = cfg.Size,
+			ToggleKey = typeof(cfg.Keybind) == "EnumItem" and cfg.Keybind
+				or typeof(cfg.ToggleKey) == "EnumItem" and cfg.ToggleKey or nil,
+			Cursor = true,
+		})
+		return facadeWindow(win, cfg)
+	end
 	return prevWindow(Hako, cfg)
+end
+
+local prevCreateWindow = Hako.CreateWindow
+function Hako:CreateWindow(cfg)
+	cfg = cfg or {}
+	if cfg.name ~= nil or cfg.configuration ~= nil or cfg.sidebarLayout ~= nil then
+		local win = origWindow(Hako, {
+			Title = cfg.name or cfg.Name or cfg.Title,
+			Footer = cfg.subtitle or cfg.SubTitle,
+			Cursor = true,
+		})
+		return facadeWindow(win, cfg)
+	end
+	return prevCreateWindow(Hako, cfg)
 end
 
 function Hako:new_window(name, _pos, size)
