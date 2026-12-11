@@ -1,6 +1,6 @@
 local Hako = loadstring(game:HttpGet("https://raw.githubusercontent.com/socoolkka/Hako/main/Library.lua"))()
 
-local win = Hako:Window({ Title = "my script", Footer = "hako v2", Folder = "myscript", Cursor = true })
+local win = Hako:Window({ Title = "my script", Footer = "hako", Folder = "myscript", Cursor = true })
 
 local main = win:Tab("Main", "house")
 local aim = main:Group("Aim", "left", { Icon = "crosshair" })
@@ -35,7 +35,7 @@ box:AddColorPicker("BoxColor", { Flag = "boxcol", Default = Color3.fromRGB(255, 
 vis:Color("Chams", { Flag = "chams", Default = Color3.fromRGB(120, 80, 255), Transparency = 0, Side = "Left" })
 local theme = vis:Color("Theme", { Flag = "theme", Default = Color3.fromRGB(205, 62, 44) })
 Hako:BindAccent(theme)
-vis:Paragraph("Note", "Color pickers have a gradient editor at the top. Tap the gradient bar to add a stop, drag a flag to move it. The result lands in Hako.Flags.chamsGradient as { Stops = { { Offset, Color }, ... }, Rotation, From, To }.")
+vis:Paragraph("Note", "Color pickers have a gradient editor at the top. Tap the gradient bar to add a stop, drag a flag to move it.")
 vis:Divider()
 vis:Input("Team name", { Flag = "team", Placeholder = "...", MaxLength = 16 })
 vis:Keybind("Menu key", { Flag = "menukey", Default = "RightShift" })
@@ -43,6 +43,54 @@ vis:Keybind("Menu key", { Flag = "menukey", Default = "RightShift" })
 local tb = main:TabBox("left")
 tb:Tab("A"):Toggle("In tabbox", { Flag = "tb1" })
 tb:Tab("B"):Slider("Tabbox slider", { Flag = "tb2", Min = 0, Max = 10, Default = 5 })
+
+local previewTab = win:Tab("Preview", "box")
+local avatarGroup = previewTab:Group("Avatar", "left", { Icon = "user" })
+local avatarPreview = avatarGroup:AvatarPreview("Character", { Height = 190 })
+local boxColor = Color3.fromRGB(255, 0, 0)
+avatarGroup:Toggle("Box ESP", { Flag = "pvbox", Callback = function(v)
+	avatarPreview:SetBoxESP(v, boxColor)
+	avatarPreview:SetNameESP(v)
+end })
+avatarGroup:Color("Box color", { Flag = "pvboxcol", Default = boxColor, Callback = function(c)
+	boxColor = c
+	avatarPreview:SetBoxESP(Hako.Flags.pvbox, c)
+end })
+avatarGroup:Toggle("Highlight ESP", { Flag = "pvhl", Callback = function(v)
+	avatarPreview:SetHighlight(v, Color3.fromRGB(255, 0, 0), Color3.fromRGB(255, 255, 255), 0.5)
+end })
+avatarGroup:Dropdown("Material", {
+	Flag = "pvmat",
+	Values = { "Plastic", "Neon", "ForceField", "Glass", "Metal", "Wood" },
+	Default = "Plastic",
+	Callback = function(v) avatarPreview:SetMaterial(Enum.Material[v]) end,
+})
+avatarGroup:Slider("Transparency", { Flag = "pvtrans", Min = 0, Max = 1, Step = 0.05, Default = 0, Callback = function(v)
+	avatarPreview:SetMaterial(nil, nil, v)
+end })
+avatarGroup:Button("Refresh avatar", function() avatarPreview:Refresh() end)
+
+local partGroup = previewTab:Group("Part", "right", { Icon = "box" })
+local demoPart = Instance.new("Part")
+demoPart.Size = Vector3.new(3, 3, 3)
+demoPart.Color = Color3.fromRGB(205, 62, 44)
+demoPart.Material = Enum.Material.Neon
+local partPreview = partGroup:AvatarPreview("Part", { Height = 190, Model = demoPart })
+partGroup:Toggle("Box ESP", { Flag = "ppbox", Callback = function(v)
+	partPreview:SetBoxESP(v, Color3.fromRGB(0, 255, 255))
+end })
+partGroup:Toggle("Highlight ESP", { Flag = "pphl", Callback = function(v)
+	partPreview:SetHighlight(v, Color3.fromRGB(0, 255, 255), Color3.fromRGB(255, 255, 255), 0.5)
+end })
+partGroup:Dropdown("Material", {
+	Flag = "ppmat",
+	Values = { "Plastic", "Neon", "ForceField", "Glass", "Metal", "Wood" },
+	Default = "Neon",
+	Callback = function(v) partPreview:SetMaterial(Enum.Material[v]) end,
+})
+partGroup:Color("Color", { Flag = "ppcol", Default = Color3.fromRGB(205, 62, 44), Callback = function(c)
+	partPreview:SetMaterial(nil, c)
+end })
 
 local jump = Hako:CustomButton("Jump", {
 	Label = "Jump", Toggle = true, X = 16, Y = 200,
@@ -66,5 +114,10 @@ aimToggle:OnChanged(function() print("aim:", aimToggle.Value, "key state:", Hako
 
 win:UITab("UI")
 
-win:Notify({ Title = "hako", Text = "loaded", Time = 3 })
 Hako:Load("default")
+Hako:Changelog({
+	Title = "Update v1",
+	Version = "1",
+	Text = "[+] AvatarPreview\n[+] Changelog\n[*] DPI scale",
+})
+Hako:Notify({ Title = "hako", Text = "loaded", Time = 3 })
