@@ -1566,6 +1566,7 @@ function Group:AvatarPreview(text, cfg)
 		Size = UDim2.fromScale(1, 1), Parent = hpBack,
 	})
 	local clone, highlight
+	local source = cfg.Model
 	local yaw = cfg.Yaw or 0
 	local function placeCam()
 		local dist = cfg.Distance or 7
@@ -1578,7 +1579,7 @@ function Group:AvatarPreview(text, cfg)
 		if clone then clone:Destroy() end
 		clone = nil
 		highlight = nil
-		local char = game.Players.LocalPlayer and game.Players.LocalPlayer.Character
+		local char = source or (game.Players.LocalPlayer and game.Players.LocalPlayer.Character)
 		if not char then return end
 		local ok, copy = pcall(function()
 			char.Archivable = true
@@ -1594,10 +1595,11 @@ function Group:AvatarPreview(text, cfg)
 				d.CanCollide = false
 			end
 		end
-		local hrp = clone:FindFirstChild("HumanoidRootPart")
-		if hrp then
+		if clone:IsA("Model") then
 			local pivot = clone:GetPivot()
 			clone:PivotTo(CFrame.new(-pivot.Position.X, -pivot.Position.Y + 3, -pivot.Position.Z) * (pivot - pivot.Position))
+		elseif clone:IsA("BasePart") then
+			clone.CFrame = CFrame.new(0, 3, 0)
 		end
 		clone.Parent = world
 		nameLabel.Text = game.Players.LocalPlayer.DisplayName
@@ -1635,6 +1637,10 @@ function Group:AvatarPreview(text, cfg)
 				if transparency ~= nil then d.Transparency = transparency end
 			end
 		end
+	end
+	function obj:SetModel(instance)
+		source = instance
+		obj:Refresh()
 	end
 	function obj:SetYaw(v)
 		yaw = v
