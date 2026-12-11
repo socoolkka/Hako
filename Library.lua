@@ -1909,22 +1909,31 @@ function Hako:Window(cfg)
 		Position = UDim2.fromOffset(60, 70), Size = UDim2.fromOffset(w, h), GroupTransparency = 1, Parent = gui,
 	})
 	local glow = mk("Frame", {
-		BackgroundTransparency = 1, BorderSizePixel = 0, Corner = 7, ZIndex = 0, Parent = gui,
+		BackgroundTransparency = 1, BorderSizePixel = 0, Corner = 5, ZIndex = 0, Parent = gui,
 	})
-	local glowOuter = Instance.new("UIStroke")
-	glowOuter.Color = ink.accent
-	glowOuter.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	glowOuter.Parent = glow
-	accentGradient(glowOuter)
 	local glowStroke = Instance.new("UIStroke")
 	glowStroke.Color = ink.accent
 	glowStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	glowStroke.Parent = glow
 	accentGradient(glowStroke)
-	table.insert(glowFrames, { frame = glow, stroke = glowStroke, outer = glowOuter })
+	local glowHalo = mk("Frame", {
+		BackgroundTransparency = 1, BorderSizePixel = 0, Corner = 8, ZIndex = 0, Parent = gui,
+	})
+	local glowOuter = Instance.new("UIStroke")
+	glowOuter.Color = ink.accent
+	glowOuter.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	glowOuter.Parent = glowHalo
+	accentGradient(glowOuter)
+	local glowScale = Instance.new("UIScale")
+	glowScale.Parent = glow
+	local haloScale = Instance.new("UIScale")
+	haloScale.Parent = glowHalo
+	table.insert(glowFrames, { frame = glow, stroke = glowStroke, outer = glowOuter, halo = glowHalo })
 	local function syncGlow()
-		glow.Position = UDim2.new(frame.Position.X.Scale, frame.Position.X.Offset - 2, frame.Position.Y.Scale, frame.Position.Y.Offset - 2)
-		glow.Size = UDim2.fromOffset(frame.Size.X.Offset + 4, frame.Size.Y.Offset + 4)
+		glow.Position = frame.Position
+		glow.Size = frame.Size
+		glowHalo.Position = UDim2.new(frame.Position.X.Scale, frame.Position.X.Offset - 5, frame.Position.Y.Scale, frame.Position.Y.Offset - 5)
+		glowHalo.Size = UDim2.fromOffset(frame.Size.X.Offset + 10, frame.Size.Y.Offset + 10)
 	end
 	syncGlow()
 	frame:GetPropertyChangedSignal("Position"):Connect(syncGlow)
@@ -2011,16 +2020,21 @@ function Hako:Window(cfg)
 	end
 	local winScale = Instance.new("UIScale")
 	winScale.Parent = frame
+	winScale:GetPropertyChangedSignal("Scale"):Connect(function()
+		glowScale.Scale = winScale.Scale
+		haloScale.Scale = winScale.Scale
+	end)
 	function win:Toggle()
 		if win._open then
 			win._open = false
 			tw(frame, { GroupTransparency = 1 }, 0.13)
 			tw(winScale, { Scale = 0.96 }, 0.13)
-			task.delay(0.13, function() if not win._open then frame.Visible = false glow.Visible = false end end)
+			task.delay(0.13, function() if not win._open then frame.Visible = false glow.Visible = false glowHalo.Visible = false end end)
 		else
 			win._open = true
 			frame.Visible = true
 			glow.Visible = true
+			glowHalo.Visible = true
 			winScale.Scale = 0.96
 			tw(frame, { GroupTransparency = Hako.WindowTransparency }, 0.16)
 			tw(winScale, { Scale = 1 }, 0.2)
