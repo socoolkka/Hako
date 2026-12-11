@@ -1526,6 +1526,142 @@ function Group:Graph(text, cfg)
 	return note(self, text, obj, row)
 end
 
+function Group:AvatarPreview(text, cfg)
+	cfg = cfg or {}
+	local hgt = cfg.Height or 180
+	local row = rowBase(self.holder, hgt + 22)
+	local t = label(row, text, 20) t.Position = UDim2.fromOffset(6, 1)
+	local view = mk("ViewportFrame", {
+		BackgroundColor3 = ink.bg, BorderSizePixel = 0, Corner = 3, Stroke = ink.line,
+		Position = UDim2.new(0, 6, 0, 20), Size = UDim2.new(1, -12, 0, hgt),
+		Ambient = Color3.fromRGB(200, 200, 200), LightColor = Color3.fromRGB(255, 255, 255),
+		LightDirection = Vector3.new(0, -1, -1), Parent = row,
+	})
+	local world = Instance.new("WorldModel")
+	world.Parent = view
+	local cam = Instance.new("Camera")
+	cam.FieldOfView = 40
+	cam.Parent = view
+	view.CurrentCamera = cam
+	local boxFrame = mk("Frame", {
+		BackgroundTransparency = 1, BorderSizePixel = 0, Corner = 2,
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.52),
+		Size = UDim2.fromOffset(74, hgt - 34), Visible = false, Parent = view,
+	})
+	local boxStroke = mk("UIStroke", { Color = ink.accent, Thickness = 1.5, Parent = boxFrame })
+	local nameLabel = label(view, "", 16, ink.text)
+	nameLabel.AnchorPoint = Vector2.new(0.5, 1)
+	nameLabel.Position = UDim2.new(0.5, 0, 0.52, -(hgt - 34) / 2 - 2)
+	nameLabel.Size = UDim2.fromOffset(160, 16)
+	nameLabel.TextXAlignment = Enum.TextXAlignment.Center
+	nameLabel.Visible = false
+	local hpBack = mk("Frame", {
+		BackgroundColor3 = Color3.fromRGB(20, 20, 20), BorderSizePixel = 0,
+		AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(0.5, -42, 0.52, 0),
+		Size = UDim2.fromOffset(3, hgt - 34), Visible = false, Parent = view,
+	})
+	local hpFill = mk("Frame", {
+		BackgroundColor3 = Color3.fromRGB(80, 220, 100), BorderSizePixel = 0,
+		AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1),
+		Size = UDim2.fromScale(1, 1), Parent = hpBack,
+	})
+	local clone, highlight
+	local yaw = cfg.Yaw or 0
+	local function placeCam()
+		local dist = cfg.Distance or 7
+		local target = Vector3.new(0, 2.6, 0)
+		local pos = target + Vector3.new(math.sin(yaw) * dist, 0.6, math.cos(yaw) * dist)
+		cam.CFrame = CFrame.lookAt(pos, target)
+	end
+	local obj = {}
+	function obj:Refresh()
+		if clone then clone:Destroy() end
+		clone = nil
+		highlight = nil
+		local char = game.Players.LocalPlayer and game.Players.LocalPlayer.Character
+		if not char then return end
+		local ok, copy = pcall(function()
+			char.Archivable = true
+			return char:Clone()
+		end)
+		if not ok or not copy then return end
+		clone = copy
+		for _, d in ipairs(clone:GetDescendants()) do
+			if d:IsA("BaseScript") or d:IsA("Sound") then
+				d:Destroy()
+			elseif d:IsA("BasePart") then
+				d.Anchored = true
+				d.CanCollide = false
+			end
+		end
+		local hrp = clone:FindFirstChild("HumanoidRootPart")
+		if hrp then
+			local pivot = clone:GetPivot()
+			clone:PivotTo(CFrame.new(-pivot.Position.X, -pivot.Position.Y + 3, -pivot.Position.Z) * (pivot - pivot.Position))
+		end
+		clone.Parent = world
+		nameLabel.Text = game.Players.LocalPlayer.DisplayName
+		local hum = clone:FindFirstChildOfClass("Humanoid")
+		if hum then hpFill.Size = UDim2.fromScale(1, math.clamp(hum.Health / math.max(hum.MaxHealth, 1), 0, 1)) end
+		placeCam()
+	end
+	function obj:SetBoxESP(on, color)
+		boxFrame.Visible = on and true or false
+		hpBack.Visible = on and true or false
+		if color then boxStroke.Color = color end
+	end
+	function obj:SetNameESP(on)
+		nameLabel.Visible = on and true or false
+	end
+	function obj:SetHighlight(on, fill, outline, fillTrans)
+		if not clone then return end
+		if not highlight then
+			highlight = Instance.new("Highlight")
+			highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+			highlight.Parent = clone
+		end
+		highlight.Enabled = on and true or false
+		if fill then highlight.FillColor = fill end
+		if outline then highlight.OutlineColor = outline end
+		highlight.FillTransparency = fillTrans or 0.5
+		highlight.OutlineTransparency = 0
+	end
+	function obj:SetMaterial(material, color, transparency)
+		if not clone then return end
+		for _, d in ipairs(clone:GetDescendants()) do
+			if d:IsA("BasePart") and d.Name ~= "HumanoidRootPart" then
+				if material then d.Material = material end
+				if color then d.Color = color end
+				if transparency ~= nil then d.Transparency = transparency end
+			end
+		end
+	end
+	function obj:SetYaw(v)
+		yaw = v
+		placeCam()
+	end
+	local dragging, lastX
+	view.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = input
+			lastX = input.Position.X
+		end
+	end)
+	UIS.InputChanged:Connect(function(input)
+		if dragging and sameFinger(input, dragging) then
+			yaw = yaw + (input.Position.X - lastX) * 0.01
+			lastX = input.Position.X
+			placeCam()
+		end
+	end)
+	UIS.InputEnded:Connect(function(input)
+		if dragging and sameFinger(input, dragging) then dragging = nil end
+	end)
+	obj:Refresh()
+	placeCam()
+	return note(self, text, obj, row)
+end
+
 local searchBack
 function Hako:Search()
 	closePopups()
