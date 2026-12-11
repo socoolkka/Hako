@@ -3640,4 +3640,11 @@ function Hako:Window(cfg)
 	return prevWindow(Hako, cfg)
 end
 
+function Hako:new_window(name, _pos, size)
+	local win = Hako:Window({ Title = name, Size = size and UDim2.fromOffset(size.X, size.Y) or nil, Cursor = true })
+	return facadeWindow(win, {})
+end
+function Hako:apply_settings(_tab) end
+function Hako:CreateSettingsPage(_win) end
+
 return Hako
