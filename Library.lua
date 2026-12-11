@@ -2968,4 +2968,519 @@ function Hako:Notify(a, dur, ...)
 	return origNotify(Hako, a, dur, ...)
 end
 
+local flagObjs = {}
+local rawFlags = Hako.Flags
+Hako.Flags = setmetatable({}, {
+	__index = function(_, k)
+		if flagObjs[k] ~= nil then return flagObjs[k] end
+		return rawFlags[k]
+	end,
+	__newindex = function(_, k, v) rawFlags[k] = v end,
+	__pairs = function() return pairs(rawFlags) end,
+})
+Hako.Version = "hako"
+Hako.Themes = { "Dark", "Light", "Rose", "Hako", "Midnight", "Sakura", "Forest", "Mono" }
+
+local function registerFlag(flag, obj)
+	if not flag then return obj end
+	flagObjs[flag] = obj
+	if obj.Value ~= nil and rawFlags[flag] == nil then rawFlags[flag] = obj.Value end
+	if obj.OnChanged then
+		obj:OnChanged(function(v) rawFlags[flag] = v end)
+	end
+	return obj
+end
+
+local function syncCurrent(obj)
+	obj.CurrentValue = obj.Value
+	if obj.OnChanged then obj:OnChanged(function(v) obj.CurrentValue = v end) end
+	if not obj.Set then function obj:Set(v) obj:SetValue(v) end end
+	return obj
+end
+
+local facadeGroup
+facadeGroup = function(group)
+	local w = { _hako = group }
+	local m = {}
+	local function reg(flag, obj)
+		syncCurrent(obj)
+		registerFlag(flag, obj)
+		if flag then Hako.Options[flag] = obj end
+		return obj
+	end
+	function m:CreateToggle(cfg, flagArg)
+		local flag = cfg.Flag or flagArg or cfg.Name or cfg.Title
+		local t = group:Toggle(cfg.Name or cfg.Title or flag, {
+			Flag = flag, Default = cfg.CurrentValue ~= nil and cfg.CurrentValue or (cfg.Default ~= nil and cfg.Default or cfg.Value),
+			Callback = cfg.Callback,
+		})
+		return reg(flag, wrapElement(t, "toggle"))
+	end
+	m.AddToggle = function(self, a, b)
+		if type(a) == "string" and type(b) == "table" then
+			b.Title = b.Title or b.Text or a
+			local t = group:Toggle(b.Title, { Flag = a, Default = b.Default, Callback = b.Callback })
+			Hako.Options[a] = reg(a, wrapElement(t, "toggle"))
+			return Hako.Options[a]
+		end
+		return m.CreateToggle(self, a, b)
+	end
+	m.Toggle = m.CreateToggle
+	function m:CreateSlider(cfg, flagArg)
+		local flag = cfg.Flag or flagArg or cfg.Name or cfg.Title
+		local min = cfg.Range and cfg.Range[1] or cfg.Min or cfg.Minimum or (cfg.Value and cfg.Value.Min)
+		local max = cfg.Range and cfg.Range[2] or cfg.Max or cfg.Maximum or (cfg.Value and cfg.Value.Max)
+		local default = cfg.CurrentValue
+		if default == nil then default = cfg.Default end
+		if default == nil and type(cfg.Value) == "table" then default = cfg.Value.Default end
+		local s = group:Slider(cfg.Name or cfg.Title or flag, {
+			Flag = flag, Min = min, Max = max, Default = default,
+			Step = cfg.Increment or cfg.Step or (cfg.Rounding and 10 ^ -cfg.Rounding or nil),
+			Suffix = cfg.Suffix or cfg.ValueName, Prefix = cfg.Prefix, Callback = cfg.Callback,
+		})
+		return reg(flag, wrapElement(s, "slider"))
+	end
+	m.AddSlider = function(self, a, b)
+		if type(a) == "string" and type(b) == "table" then
+			b.Title = b.Title or a
+			return m.CreateSlider(self, b, a)
+		end
+		return m.CreateSlider(self, a, b)
+	end
+	m.Slider = m.CreateSlider
+	function m:CreateDropdown(cfg, flagArg)
+		local flag = cfg.Flag or flagArg or cfg.Name or cfg.Title
+		local multi = cfg.MultipleOptions or cfg.Multi
+		local default = cfg.CurrentOption or cfg.Default or cfg.Value
+		if type(default) == "table" and not multi then default = default[1] end
+		if type(default) == "number" and cfg.Options then default = cfg.Options[default] end
+		local d = group:Dropdown(cfg.Name or cfg.Title or flag, {
+			Flag = flag, Values = cfg.Options or cfg.Values, Default = default, Multi = multi,
+			Searchable = cfg.SearchBarEnabled, AllowNull = cfg.AllowNone or cfg.AllowNull,
+			Callback = cfg.Callback and function(v)
+				if cfg.CurrentOption ~= nil or cfg.MultipleOptions ~= nil then
+					cfg.Callback(multi and v or { v })
+				else
+					cfg.Callback(v)
+				end
+			end or nil,
+		})
+		wrapElement(d, "dropdown")
+		d.CurrentOption = multi and d.Value or { d.Value }
+		d:OnChanged(function(v) d.CurrentOption = multi and v or { v } end)
+		function d:Set(v)
+			if type(v) == "table" and not multi then v = v[1] end
+			d:SetValue(v)
+		end
+		function d:Refresh(values) d:SetValues(values) end
+		function d:Select(v) d:SetValue(v) end
+		return reg(flag, d)
+	end
+	m.AddDropdown = function(self, a, b)
+		if type(a) == "string" and type(b) == "table" then
+			b.Title = b.Title or a
+			return m.CreateDropdown(self, b, a)
+		end
+		return m.CreateDropdown(self, a, b)
+	end
+	m.Dropdown = m.CreateDropdown
+	function m:CreateInput(cfg, flagArg)
+		local flag = cfg.Flag or flagArg or cfg.Name or cfg.Title
+		local i = group:Input(cfg.Name or cfg.Title or flag, {
+			Flag = flag, Default = cfg.CurrentValue or cfg.Default or cfg.Value,
+			Placeholder = cfg.PlaceholderText or cfg.Placeholder,
+			Numeric = cfg.Numeric, Finished = cfg.Finished, Callback = cfg.Callback,
+		})
+		return reg(flag, wrapElement(i, "input"))
+	end
+	m.AddInput = function(self, a, b)
+		if type(a) == "string" and type(b) == "table" then
+			b.Title = b.Title or a
+			return m.CreateInput(self, b, a)
+		end
+		return m.CreateInput(self, a, b)
+	end
+	m.Input = m.CreateInput
+	m.AddTextbox = m.CreateInput
+	function m:CreateButton(cfg)
+		if type(cfg) == "string" then cfg = { Name = cfg } end
+		local btn = group:Button(cfg.Name or cfg.Title or "Button", { Callback = cfg.Callback or cfg.Func })
+		function btn:Set(name) if btn.SetText then btn:SetText(name) end end
+		return btn
+	end
+	m.AddButton = function(self, a, b)
+		if type(a) == "table" and a.Text then a.Name = a.Text end
+		if type(a) == "string" then return m.CreateButton(self, { Name = a, Callback = b }) end
+		return m.CreateButton(self, a)
+	end
+	m.Button = m.CreateButton
+	function m:CreateColorPicker(cfg, flagArg)
+		local flag = cfg.Flag or flagArg or cfg.Name or cfg.Title
+		local c = group:Color(cfg.Name or cfg.Title or flag, {
+			Flag = flag, Default = cfg.Color or cfg.Default, Transparency = cfg.Transparency,
+			Callback = cfg.Callback and function(v) cfg.Callback(v, c and c.Transparency) end or nil,
+		})
+		wrapElement(c, "color")
+		function c:Set(v) c:SetValue(v) end
+		return reg(flag, c)
+	end
+	m.AddColorpicker = m.CreateColorPicker
+	m.AddColorPicker = function(self, a, b)
+		if type(a) == "string" and type(b) == "table" then
+			b.Title = b.Title or a
+			return m.CreateColorPicker(self, b, a)
+		end
+		return m.CreateColorPicker(self, a, b)
+	end
+	m.Colorpicker = m.CreateColorPicker
+	function m:CreateKeybind(cfg, flagArg)
+		local flag = cfg.Flag or flagArg or cfg.Name or cfg.Title
+		local default = cfg.CurrentKeybind or cfg.Default or cfg.Value
+		if typeof(default) == "EnumItem" then default = default.Name end
+		local k = group:Keybind(cfg.Name or cfg.Title or flag, {
+			Flag = flag, Default = default,
+			Mode = cfg.HoldToInteract and "Hold" or cfg.Mode or (cfg.Hold and "Hold" or "Toggle"),
+			Callback = cfg.Callback,
+		})
+		wrapElement(k, "key")
+		k.CurrentKeybind = k.Value
+		k:OnChanged(function() k.CurrentKeybind = k.Value end)
+		return reg(flag, k)
+	end
+	m.AddBind = m.CreateKeybind
+	m.AddKeybind = function(self, a, b)
+		if type(a) == "string" and type(b) == "table" then
+			b.Title = b.Title or a
+			return m.CreateKeybind(self, b, a)
+		end
+		return m.CreateKeybind(self, a, b)
+	end
+	m.Keybind = m.CreateKeybind
+	function m:CreateParagraph(cfg)
+		local p = group:Paragraph(cfg.Title or "", cfg.Content or cfg.Desc or cfg.Body or "")
+		function p:Set(v)
+			if type(v) == "table" and p.SetText then p:SetText(v.Content or v.Desc or "") end
+		end
+		function p:SetDesc(v) if p.SetText then p:SetText(v) end end
+		return p
+	end
+	m.AddParagraph = function(self, a, b)
+		if type(a) == "table" then return m.CreateParagraph(self, a) end
+		return m.CreateParagraph(self, { Title = a, Content = b })
+	end
+	m.Paragraph = m.CreateParagraph
+	function m:CreateLabel(a, _icon, _color, _ignore)
+		local text = type(a) == "table" and (a.Text or a.Title) or a
+		local l = group:Label(text or "")
+		function l:Set(v) if l.SetText then l:SetText(type(v) == "table" and (v.Text or "") or v) end end
+		return l
+	end
+	m.AddLabel = m.CreateLabel
+	m.Label = m.CreateLabel
+	function m:CreateDivider()
+		local d = group:Divider()
+		function d:Set(_) end
+		return d
+	end
+	m.Divider = m.CreateDivider
+	function m:Code(cfg)
+		return group:Code(cfg.Code or cfg.Title or "")
+	end
+	function m:Header(cfg)
+		return group:Label(cfg.Name or cfg.Title or "")
+	end
+	function m:NewLabel(text) return m.CreateLabel(self, text) end
+	function m:NewButton(text, _info, fn) return m.CreateButton(self, { Name = text, Callback = fn }) end
+	function m:NewToggle(text, _info, fn)
+		return m.CreateToggle(self, { Name = text, Callback = fn })
+	end
+	function m:NewSlider(text, _info, max, min, fn)
+		return m.CreateSlider(self, { Name = text, Min = min, Max = max, Callback = fn })
+	end
+	function m:NewTextBox(text, _info, fn)
+		return m.CreateInput(self, { Name = text, Callback = fn })
+	end
+	function m:NewKeybind(text, _info, key, fn)
+		return m.CreateKeybind(self, { Name = text, Default = key, Callback = fn })
+	end
+	function m:NewDropdown(text, _info, options, fn)
+		local d = m.CreateDropdown(self, { Name = text, Options = options, Callback = function(v) if fn then fn(v[1]) end end })
+		return d
+	end
+	function m:NewColorPicker(text, _info, default, fn)
+		return m.CreateColorPicker(self, { Name = text, Default = default, Callback = fn })
+	end
+	function m:UpdateLabel(text) return m.CreateLabel(self, text) end
+	return setmetatable(w, {
+		__index = function(_, k)
+			if m[k] then return m[k] end
+			local v = group[k]
+			if type(v) == "function" then return function(_, ...) return v(group, ...) end end
+			return v
+		end,
+	})
+end
+
+local function facadeTab(tab)
+	local current = nil
+	local sideToggle = false
+	local function groupFor(name)
+		sideToggle = not sideToggle
+		current = facadeGroup(tab:Group(name or "", sideToggle and "left" or "right"))
+		return current
+	end
+	local w = { _hako = tab }
+	local m = {}
+	function m:CreateSection(name)
+		if type(name) == "table" then name = name.Title or name.Name end
+		return groupFor(name)
+	end
+	m.AddSection = function(self, a)
+		local name = type(a) == "table" and a.Name or a
+		return groupFor(name)
+	end
+	m.Section = function(self, a)
+		local side = type(a) == "table" and a.Side or nil
+		local g = tab:Group("", (side and side:lower() == "right") and "right" or "left")
+		current = facadeGroup(g)
+		return current
+	end
+	m.NewSection = function(self, name) return groupFor(name) end
+	function m:Select() if tab.Show then tab:Show() end end
+	function m:InsertConfigSection(_side)
+		local g = tab:Group("Configuration", "right", { Icon = "save" })
+		local nameBox = g:Input("Config name", { Flag = "__cfg_name", Placeholder = "name" })
+		g:Button("Save config", function() if nameBox.Value ~= "" then Hako:Save(nameBox.Value) end end)
+		g:Button("Load config", function() if nameBox.Value ~= "" then Hako:Load(nameBox.Value) end end)
+	end
+	local groupMethods = {}
+	for _, name in ipairs({
+		"CreateToggle", "AddToggle", "Toggle", "CreateSlider", "AddSlider", "Slider",
+		"CreateDropdown", "AddDropdown", "Dropdown", "CreateInput", "AddInput", "Input",
+		"AddTextbox", "CreateButton", "AddButton", "Button", "CreateColorPicker",
+		"AddColorpicker", "AddColorPicker", "Colorpicker", "CreateKeybind", "AddBind",
+		"AddKeybind", "Keybind", "CreateParagraph", "AddParagraph", "Paragraph",
+		"CreateLabel", "AddLabel", "Label", "CreateDivider", "Divider", "Code", "Header",
+		"NewLabel", "NewButton", "NewToggle", "NewSlider", "NewTextBox", "NewKeybind",
+		"NewDropdown", "NewColorPicker",
+	}) do groupMethods[name] = true end
+	return setmetatable(w, {
+		__index = function(_, k)
+			if m[k] then return m[k] end
+			if current and current[k] then
+				local v = current[k]
+				if type(v) == "function" then return function(_, ...) return v(current, ...) end end
+				return v
+			end
+			if groupMethods[k] then
+				return function(_, ...)
+					if not current then groupFor("") end
+					return current[k](current, ...)
+				end
+			end
+			local v = tab[k]
+			if type(v) == "function" then return function(_, ...) return v(tab, ...) end end
+			return v
+		end,
+	})
+end
+
+local function facadeWindow(win, cfg)
+	cfg = cfg or {}
+	local w = { _hako = win, Tabs = {} }
+	local tabList = {}
+	local function addTab(name, icon)
+		local t = facadeTab(win:Tab(name or "Tab", icon))
+		table.insert(tabList, t)
+		w.Tabs[name] = t
+		return t
+	end
+	function w:AddTab(a, icon)
+		if type(a) == "table" then return addTab(a.Title or a.Name, a.Icon) end
+		return addTab(a, icon)
+	end
+	function w:CreateTab(a, icon)
+		if type(a) == "table" then return addTab(a.Name or a.Title, a.Icon) end
+		return addTab(a, icon)
+	end
+	function w:MakeTab(a)
+		return addTab(a.Name, a.Icon)
+	end
+	function w:NewTab(name) return addTab(name) end
+	function w:Tab(a)
+		if type(a) == "table" then return addTab(a.Title or a.Name, a.Icon) end
+		return addTab(a)
+	end
+	function w:Section(a)
+		local name = type(a) == "table" and a.Title or a
+		local t = addTab(name, type(a) == "table" and a.Icon or nil)
+		local sec = { _tab = t }
+		function sec:Tab(b)
+			if type(b) == "table" then return addTab(b.Title or b.Name, b.Icon) end
+			return addTab(b)
+		end
+		return sec
+	end
+	function w:TabGroup()
+		local tg = {}
+		function tg:Tab(a)
+			if type(a) == "table" then return addTab(a.Name or a.Title, a.Image or a.Icon) end
+			return addTab(a)
+		end
+		return tg
+	end
+	function w:SelectTab(i)
+		local t = tabList[i]
+		if t and t._hako.Show then t._hako:Show() end
+	end
+	function w:Toggle() win:Toggle() end
+	function w:Destroy() Hako:Unload() end
+	function w:Unload() Hako:Unload() end
+	function w:Notify(a)
+		if type(a) == "table" then
+			Hako:Notify({ Title = a.Title, Text = a.Description or a.Content, Time = a.Lifetime or a.Duration })
+		end
+	end
+	function w:Dialog(a)
+		local buttons = {}
+		for _, b in ipairs(a.Buttons or {}) do
+			table.insert(buttons, { Text = b.Title or b.Name or "OK", Callback = b.Callback })
+		end
+		Hako:Dialog({ Title = a.Title, Text = a.Content or a.Description, Buttons = buttons })
+	end
+	function w:SetToggleKey(key)
+		if typeof(key) == "EnumItem" then win.key = key end
+	end
+	function w:OnOpen(_) end
+	function w:OnClose(_) end
+	function w:OnDestroy(fn) Hako:OnUnload(fn) end
+	function w:onUnloaded(fn) Hako:OnUnload(fn) end
+	function w:CreateTopbarButton(_, _, _, _) end
+	function w:EditOpenButton(_) end
+	function w:ToggleTransparency(_) end
+	function w:GlobalSetting(_) end
+	w.ConfigManager = {
+		CreateConfig = function(_, name)
+			local c = { Name = name }
+			function c:Register(_, _) end
+			function c:Save() Hako:Save(name) end
+			function c:Load() Hako:Load(name) end
+			function c:Delete() end
+			return c
+		end,
+		AllConfigs = function() return Hako:ListConfigs() end,
+		DeleteConfig = function(_, _) end,
+	}
+	return w
+end
+
+local origCreateWindow = Hako.CreateWindow
+function Hako:CreateWindow(cfg)
+	cfg = cfg or {}
+	if cfg.Name ~= nil or cfg.Author ~= nil or cfg.SubTitle ~= nil or cfg.Acrylic ~= nil
+		or cfg.LoadingTitle ~= nil or cfg.Folder ~= nil then
+		local win = Hako:Window({
+			Title = cfg.Name or cfg.Title, Footer = cfg.Author or cfg.SubTitle or cfg.LoadingSubtitle,
+			Size = cfg.Size, Folder = cfg.Folder or (cfg.ConfigurationSaving and cfg.ConfigurationSaving.FolderName),
+			ToggleKey = typeof(cfg.MinimizeKey) == "EnumItem" and cfg.MinimizeKey
+				or typeof(cfg.ToggleKey) == "EnumItem" and cfg.ToggleKey or nil,
+			Cursor = true,
+		})
+		if cfg.Theme then Hako:SetTheme(cfg.Theme) end
+		return facadeWindow(win, cfg)
+	end
+	local w = origCreateWindow(Hako, cfg)
+	local fw = facadeWindow(w._hako, cfg)
+	for k, v in pairs(fw) do if w[k] == nil then w[k] = v end end
+	return w
+end
+
+function Hako:MakeWindow(cfg)
+	cfg = cfg or {}
+	local win = Hako:Window({ Title = cfg.Name, Folder = cfg.ConfigFolder, Cursor = true })
+	return facadeWindow(win, cfg)
+end
+
+function Hako.CreateLib(a, b)
+	local title = type(a) == "table" and "Window" or a
+	local win = Hako:Window({ Title = title, Cursor = true })
+	return facadeWindow(win, {})
+end
+
+local origWindow = Hako.Window
+function Hako:Window(cfg)
+	cfg = cfg or {}
+	if cfg.Subtitle ~= nil or cfg.AcrylicBlur ~= nil or cfg.ShowUserInfo ~= nil then
+		local win = origWindow(Hako, {
+			Title = cfg.Title, Footer = cfg.Subtitle, Size = cfg.Size,
+			ToggleKey = typeof(cfg.Keybind) == "EnumItem" and cfg.Keybind or nil, Cursor = true,
+		})
+		return facadeWindow(win, cfg)
+	end
+	return origWindow(Hako, cfg)
+end
+
+function Hako:MakeNotification(cfg)
+	Hako:Notify({ Title = cfg.Name, Text = cfg.Content, Time = cfg.Time })
+end
+function Hako:Init() end
+function Hako:Destroy() Hako:Unload() end
+function Hako:ToggleUI()
+	local win = Hako._wins[#Hako._wins]
+	if win then win:Toggle() end
+end
+function Hako:LoadConfiguration()
+	Hako:Load("default")
+end
+function Hako:LoadAutoloadConfig()
+	Hako:Load("default")
+end
+function Hako:LoadAutoLoadConfig()
+	Hako:Load("default")
+end
+function Hako:SetFolder(folder) Hako.Folder = folder end
+function Hako:SetTheme(name)
+	local map = { Dark = "Hako", Light = "Mono", Rose = "Sakura", Default = "Hako" }
+	Hako:LoadTheme(map[name] or name)
+end
+function Hako:GetCurrentTheme() return "Hako" end
+function Hako:GetThemes() return Hako.Themes end
+function Hako:AddTheme(_) end
+function Hako:OnThemeChange(_) end
+function Hako:ToggleAcrylic(_) end
+function Hako:ToggleTransparency(_) end
+function Hako:GetTransparency() return Hako.WindowTransparency end
+Hako.TransparencyValue = 0
+function Hako:Popup(cfg)
+	local buttons = {}
+	for _, b in ipairs(cfg.Buttons or {}) do
+		table.insert(buttons, { Text = b.Title or "OK", Callback = b.Callback })
+	end
+	Hako:Dialog({ Title = cfg.Title, Text = cfg.Content, Buttons = buttons })
+end
+
+local drWindow
+function Hako:Load(title, _theme)
+	local win = Hako:Window({ Title = title, Cursor = true })
+	drWindow = facadeWindow(win, {})
+	return drWindow
+end
+function Hako.newTab(name, icon)
+	if not drWindow then Hako:Load("Window") end
+	local t = drWindow:AddTab(name, icon)
+	local dt = {}
+	function dt.newLabel(text) return t:CreateLabel(text) end
+	function dt.newButton(text, _desc, fn) return t:CreateButton({ Name = text, Callback = fn }) end
+	function dt.newToggle(text, _desc, default, fn)
+		return t:CreateToggle({ Name = text, CurrentValue = default, Callback = fn })
+	end
+	function dt.newDropdown(text, _desc, options, fn)
+		return t:CreateDropdown({ Name = text, Options = options, Callback = function(v) if fn then fn(v[1]) end end })
+	end
+	function dt.newInput(text, _desc, fn)
+		return t:CreateInput({ Name = text, Callback = fn })
+	end
+	return dt
+end
+
 return Hako

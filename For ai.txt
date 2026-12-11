@@ -245,3 +245,39 @@ SaveManager: SetLibrary/SetFolder/SetSubFolder/IgnoreThemeSettings/
 SetIgnoreIndexes/BuildConfigSection/LoadAutoloadConfig (autoload.txt).
 Not reproduced: Obsidian-only extras such as AddViewport/AddImage/AddVideo,
 sub-tabs, snapping, and the keybind menu.
+
+Other library compatibility (link swap only)
+--------------------------------------------
+The same Library.lua also accepts these APIs; just point the loadstring at
+Hako instead of the original library:
+- Rayfield: CreateWindow({Name=...}), CreateTab, CreateSection,
+  CreateToggle/Slider/Dropdown/Input/ColorPicker/Keybind/Button/Paragraph/
+  Label/Divider with CurrentValue/CurrentOption/Range/Increment, :Set,
+  :Refresh, Rayfield.Flags[flag].CurrentValue, Notify({Title,Content,
+  Duration}), LoadConfiguration, Destroy.
+- Orion: MakeWindow, MakeTab, AddSection, AddToggle/AddSlider/AddDropdown/
+  AddColorpicker/AddBind/AddTextbox/AddButton/AddLabel/AddParagraph,
+  MakeNotification, Init, Destroy, Flags[flag].Value.
+- WindUI: CreateWindow({Title,Author,Folder}), Window:Section/Tab,
+  Tab:Toggle/Slider (nested Value)/Dropdown/Button/Input/Colorpicker/
+  Keybind/Paragraph/Divider/Code, Notify/Popup, SetTheme/GetThemes,
+  Window.ConfigManager CreateConfig/Register/Save/Load.
+- Fluent: CreateWindow({Title,SubTitle,Acrylic}), AddTab({Title,Icon}),
+  AddSection, AddToggle/AddSlider/AddDropdown/AddInput/AddColorpicker/
+  AddKeybind with index + Fluent.Options, Notify, Dialog, SetTheme, Destroy.
+  (Fluent SaveManager/InterfaceManager addons are not mirrored; use the
+  Hako addons/ files, whose BuildConfigSection also exists there.)
+- Kavo: CreateLib(title, theme), NewTab, NewSection, NewLabel/NewButton/
+  NewToggle/NewSlider (max, min)/NewTextBox/NewKeybind/NewDropdown/
+  NewColorPicker, ToggleUI.
+- MacLib: Window({Title,Subtitle}), TabGroup():Tab(), Section({Side}),
+  Header/Button/Toggle/Slider (Minimum/Maximum)/Input/Keybind/Colorpicker/
+  Dropdown/Paragraph/Label/Divider, Notify/Dialog, InsertConfigSection,
+  LoadAutoLoadConfig, SetFolder.
+- Luna: CreateWindow({Name}), CreateTab({Name,Icon}), CreateSection and the
+  Rayfield-style CreateX elements with optional flag second argument,
+  LoadAutoloadConfig, Destroy.
+- DrRay: Load(title, theme), newTab(name, icon), tab.newLabel/newButton/
+  newToggle/newDropdown/newInput.
+Key systems, loading screens, acrylic blur and library-specific extras are
+accepted and ignored. Element appearance is always Hako's.
