@@ -2035,6 +2035,18 @@ function Hako:Window(cfg)
 	local winScale = Instance.new("UIScale")
 	winScale.Scale = (Hako.DPIScale or 100) / 100
 	win._dpiScale = winScale
+	win._titleLabel = title
+	win._footerLabel = footer
+	function win:SetTitle(t) title.Text = t end
+	function win:SetFooter(t)
+		if not footer then
+			footer = label(frame, t, 16, ink.dim)
+			footer.Position = UDim2.new(0, 154, 1, -22) footer.Size = UDim2.new(1, -162, 0, 16)
+			win._footerLabel = footer
+		else
+			footer.Text = t
+		end
+	end
 	winScale.Parent = frame
 	winScale:GetPropertyChangedSignal("Scale"):Connect(function()
 		glowScale.Scale = winScale.Scale
@@ -2942,7 +2954,21 @@ wrapTab = function(tab)
 	end
 	function methods:AddLeftTabbox() return methods.AddTabbox(w, { Side = "Left" }) end
 	function methods:AddRightTabbox() return methods.AddTabbox(w, { Side = "Right" }) end
-	function methods:UpdateWarningBox(_) end
+	local warnGroup, warnPara
+	function methods:UpdateWarningBox(cfg)
+		cfg = cfg or {}
+		if cfg.Visible == false then
+			if warnGroup then warnGroup.holder.Visible = false end
+			return
+		end
+		if not warnGroup then
+			warnGroup = tab:Group(cfg.Title or "Warning", "left", { Icon = "triangle-alert" })
+			warnPara = warnGroup:Paragraph(cfg.Title or "Warning", cfg.Text or "")
+		else
+			warnGroup.holder.Visible = true
+			if warnPara and warnPara.Set then warnPara:Set(cfg.Text or "") end
+		end
+	end
 	function methods:AddKeyBox(fn)
 		local g = wrapGroup(tab:Group("Key", "left"))
 		g:AddInput("HakoKeyBox", {
@@ -2982,9 +3008,11 @@ function Hako:CreateWindow(cfg)
 		return w:AddTab(name, "key")
 	end
 	function w:Toggle() win:Toggle() end
-	function w:ChangeTitle(_) end
-	function w:SetFooter(_) end
-	function w:SetAlwaysOnTop(_) end
+	function w:ChangeTitle(t) win:SetTitle(t) end
+	function w:SetFooter(t) win:SetFooter(t) end
+	function w:SetAlwaysOnTop(on)
+		if gui then gui.DisplayOrder = on and 100 or 0 end
+	end
 	function w:SetCornerRadius(r) Hako:SetCornerScale(r / 4 * 1.3) end
 	return w
 end
@@ -3711,5 +3739,32 @@ function Hako:new_window(name, _pos, size)
 end
 function Hako:apply_settings(_tab) end
 function Hako:CreateSettingsPage(_win) end
+
+function Hako:Changelog(cfg)
+	cfg = cfg or {}
+	local folder = cfg.Folder or Hako.Folder or "Hako"
+	local version = tostring(cfg.Version or "1")
+	local path = folder .. "/changelog-" .. version .. ".txt"
+	if readfile and isfile and isfile(path) then
+		local ok, data = pcall(readfile, path)
+		if ok and data and data:match("^%s*true") then return false end
+	end
+	Hako:Dialog({
+		Title = cfg.Title or ("Update " .. version),
+		Text = cfg.Text or cfg.Content or cfg.Description or "",
+		Buttons = { { Text = cfg.Button or "OK", Callback = function()
+			if writefile then
+				pcall(function()
+					if makefolder and not isfolder(folder) then makefolder(folder) end
+					writefile(path, "true")
+				end)
+			end
+			if cfg.Callback then cfg.Callback() end
+		end } },
+	})
+	return true
+end
+Hako.ShowChangelog = Hako.Changelog
+Hako.UpdateLog = Hako.Changelog
 
 return Hako
