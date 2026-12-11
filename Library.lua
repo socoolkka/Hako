@@ -1991,9 +1991,17 @@ function Hako:Window(cfg)
 		footer.Position = UDim2.new(0, 154, 1, -22) footer.Size = UDim2.new(1, -162, 0, 16)
 	end
 	local grip = mk("Frame", {
-		BackgroundColor3 = ink.line, BorderSizePixel = 0, Corner = 2, AnchorPoint = Vector2.new(1, 1),
-		Position = UDim2.new(1, -4, 1, -4), Size = UDim2.fromOffset(12, 12), Parent = frame,
+		BackgroundTransparency = 1, BorderSizePixel = 0, AnchorPoint = Vector2.new(1, 1),
+		Position = UDim2.new(1, -2, 1, -2), Size = UDim2.fromOffset(20, 20), Parent = frame,
 	})
+	if not iconImage(grip, "move-diagonal-2", 14) then
+		for i = 0, 2 do
+			mk("Frame", {
+				BackgroundColor3 = ink.dim, BorderSizePixel = 0, AnchorPoint = Vector2.new(1, 1),
+				Position = UDim2.new(1, -2 - i * 5, 1, -2), Size = UDim2.fromOffset(2, 2), Parent = grip,
+			})
+		end
+	end
 	grip.InputBegan:Connect(function(input)
 		if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then return end
 		local start = input.Position
@@ -2019,6 +2027,8 @@ function Hako:Window(cfg)
 		if trans ~= nil then bgImg.ImageTransparency = trans end
 	end
 	local winScale = Instance.new("UIScale")
+	winScale.Scale = (Hako.DPIScale or 100) / 100
+	win._dpiScale = winScale
 	winScale.Parent = frame
 	winScale:GetPropertyChangedSignal("Scale"):Connect(function()
 		glowScale.Scale = winScale.Scale
@@ -2027,15 +2037,15 @@ function Hako:Window(cfg)
 		if win._open then
 			win._open = false
 			tw(frame, { GroupTransparency = 1 }, 0.13)
-			tw(winScale, { Scale = 0.96 }, 0.13)
+			tw(winScale, { Scale = 0.96 * (Hako.DPIScale or 100) / 100 }, 0.13)
 			task.delay(0.13, function() if not win._open then frame.Visible = false glow.Visible = false end end)
 		else
 			win._open = true
 			frame.Visible = true
 			glow.Visible = true
-			winScale.Scale = 0.96
+			winScale.Scale = 0.96 * (Hako.DPIScale or 100) / 100
 			tw(frame, { GroupTransparency = Hako.WindowTransparency }, 0.16)
-			tw(winScale, { Scale = 1 }, 0.2)
+			tw(winScale, { Scale = (Hako.DPIScale or 100) / 100 }, 0.2)
 		end
 	end
 	local find = mk("TextButton", {
@@ -2461,6 +2471,10 @@ local function buildAppearance(win, tab, side)
 		Hako:SetFont(v)
 		setUi("font", v)
 	end })
+	g:Slider("DPI scale", { Flag = "__ui_dpi", Min = 50, Max = 150, Step = 5, Default = ui.dpi or 100, Suffix = "%", Callback = function(v)
+		Hako:SetDPIScale(v)
+		setUi("dpi", v)
+	end })
 	g:Slider("Text size", { Flag = "__ui_text", Min = 0.8, Max = 1.4, Step = 0.05, Default = ui.textScale or 1, Callback = function(v)
 		Hako:SetTextScale(v)
 		setUi("textScale", v)
@@ -2660,7 +2674,14 @@ function Hako:SetNotifySide(side)
 	local m = map[side]
 	if m then Hako:SetNotifyPosition(m[1], m[2], m[3], m[4]) end
 end
-function Hako:SetDPIScale(_) end
+Hako.DPIScale = 100
+function Hako:SetDPIScale(pct)
+	pct = math.clamp(tonumber(pct) or 100, 25, 300)
+	Hako.DPIScale = pct
+	for _, win in ipairs(Hako._wins) do
+		if win._dpiScale then win._dpiScale.Scale = pct / 100 end
+	end
+end
 function Hako:AddDraggableLabel(text)
 	Hako:Watermark({ Text = text })
 	return { SetText = function(_, t) Hako:Watermark({ Text = t }) end }
@@ -3469,6 +3490,7 @@ local function facadeWindow(win, cfg)
 		end
 		Hako:Dialog({ Title = a.Title, Text = a.Content or a.Description, Buttons = buttons })
 	end
+	function w:SetDPIScale(pct) Hako:SetDPIScale(pct) end
 	function w:SetToggleKey(key)
 		if typeof(key) == "EnumItem" then win.key = key end
 	end

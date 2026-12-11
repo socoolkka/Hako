@@ -60,6 +60,23 @@ function ThemeManager:ApplyToTab(tab, _icon)
 			withFolder(self, function(l) l:SaveTheme(nameBox.Value) end)
 		end
 	end)
+	local c = hakoTab:Group("Colors", "right", { Icon = "palette" })
+	for _, item in ipairs({
+		{ "Accent", "AccentColor" }, { "Background", "BackgroundColor" },
+		{ "Main", "MainColor" }, { "Outline", "OutlineColor" }, { "Font", "FontColor" },
+	}) do
+		local key = item[2]
+		c:Color(item[1], {
+			Flag = "__scheme_" .. key,
+			Default = lib.Scheme[key],
+			Callback = function(col) lib.Scheme[key] = col end,
+		})
+	end
+	local m = hakoTab:Group("Menu", "right", { Icon = "settings" })
+	m:Slider("DPI scale", {
+		Flag = "__dpi", Min = 50, Max = 150, Step = 5, Default = lib.DPIScale or 100, Suffix = "%",
+		Callback = function(v) lib:SetDPIScale(v) end,
+	})
 end
 
 return ThemeManager
