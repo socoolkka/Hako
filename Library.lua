@@ -3000,6 +3000,19 @@ local function syncCurrent(obj)
 	return obj
 end
 
+local function normKeys(cfg)
+	if type(cfg) ~= "table" then return cfg end
+	local map = { name = "Name", title = "Title", callback = "Callback", currentValue = "CurrentValue",
+		value = "Value", range = "Range", options = "Options", flag = "Flag", icon = "Icon",
+		subtitle = "SubTitle", description = "Description", content = "Content", duration = "Duration",
+		placeholder = "Placeholder", default = "Default", min = "Min", max = "Max", step = "Step",
+		suffix = "Suffix", text = "Text", state = "CurrentValue", colour = "Color", color = "Color" }
+	for k, v in pairs(map) do
+		if cfg[k] ~= nil and cfg[v] == nil then cfg[v] = cfg[k] end
+	end
+	return cfg
+end
+
 local facadeGroup
 facadeGroup = function(group)
 	local w = { _hako = group }
@@ -3250,8 +3263,26 @@ facadeGroup = function(group)
 	m.ChipSet = function(self, cfg)
 		return m.CreateDropdown(self, { Name = cfg.Title, Options = cfg.Options, Callback = cfg.Callback })
 	end
+	m.new_toggle = function(self, cfg) return m.CreateToggle(self, cfg) end
+	m.new_button = function(self, cfg) return m.CreateButton(self, cfg) end
+	m.new_slider = function(self, cfg) return m.CreateSlider(self, cfg) end
+	m.new_dropdown = function(self, cfg) return m.CreateDropdown(self, cfg) end
+	m.new_textbox = function(self, cfg) return m.CreateInput(self, cfg) end
+	m.new_colorpicker = function(self, cfg) return m.CreateColorPicker(self, cfg) end
+	m.new_keybind = function(self, cfg) return m.CreateKeybind(self, cfg) end
+	m.new_label = function(self, cfg)
+		if type(cfg) == "table" then return m.CreateLabel(self, cfg.text or cfg.Text or "") end
+		return m.CreateLabel(self, cfg)
+	end
 	m.DataTable = function(self, cfg)
 		return m.CreateParagraph(self, { Title = cfg.Title or "", Content = "" })
+	end
+	for k, fn in pairs(m) do
+		if type(fn) == "function" then
+			m[k] = function(self, a, ...)
+				return fn(self, normKeys(a), ...)
+			end
+		end
 	end
 	return setmetatable(w, {
 		__index = function(_, k)
@@ -3292,6 +3323,9 @@ local function facadeTab(tab)
 	m.addSection = function(self, name) return groupFor(name) end
 	m.Sector = function(self, name, _side) return groupFor(name) end
 	m.Channel = function(self, name) return groupFor(name) end
+	m.new_group = function(self, name, right)
+		return facadeGroup(tab:Group(name, right and "right" or "left"))
+	end
 	function m:InsertConfigSection(_side)
 		local g = tab:Group("Configuration", "right", { Icon = "save" })
 		local nameBox = g:Input("Config name", { Flag = "__cfg_name", Placeholder = "name" })
@@ -3309,6 +3343,13 @@ local function facadeTab(tab)
 		"NewLabel", "NewButton", "NewToggle", "NewSlider", "NewTextBox", "NewKeybind",
 		"NewDropdown", "NewColorPicker",
 	}) do groupMethods[name] = true end
+	for k, fn in pairs(m) do
+		if type(fn) == "function" then
+			m[k] = function(self, a, ...)
+				return fn(self, normKeys(a), ...)
+			end
+		end
+	end
 	return setmetatable(w, {
 		__index = function(_, k)
 			if m[k] then return m[k] end
@@ -3388,6 +3429,16 @@ local function facadeWindow(win, cfg)
 		return addTab(a)
 	end
 	function w:toggle() win:Toggle() end
+	function w:new_tab(name, icon) return addTab(name, icon) end
+	function w:Popup(cfg)
+		cfg = normKeys(cfg or {})
+		Hako:Dialog({ Title = cfg.Title or cfg.Name, Text = cfg.Content or cfg.Description,
+			Buttons = { { Text = "OK" } } })
+	end
+	function w:Notify(cfg)
+		cfg = normKeys(cfg or {})
+		Hako:Notify({ Title = cfg.Title, Text = cfg.Content or cfg.Description, Time = cfg.Duration })
+	end
 	function w:SelectTab(i)
 		local t = tabList[i]
 		if t and t._hako.Show then t._hako:Show() end
