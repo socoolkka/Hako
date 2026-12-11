@@ -281,3 +281,19 @@ Hako instead of the original library:
   newToggle/newDropdown/newInput.
 Key systems, loading screens, acrylic blur and library-specific extras are
 accepted and ignored. Element appearance is always Hako's.
+- Venyx: Library.new(title), addPage, addSection, addToggle/addButton/
+  addSlider/addDropdown/addColorPicker/addKeybind/addTextbox/addLabel
+  (positional), SelectPage, toggle.
+- MaterialLua: Material.Load({Title, SizeX, SizeY}), New({Title}) tabs,
+  Button/Toggle/Slider/Dropdown/TextField/ColorPicker/ChipSet/DataTable.
+- Bracket: Window({Name}), Tab({Name}), Section({Name, Side}) and the
+  CreateX/AddX element forms with Flag/Value/Min/Max/Options.
+- Finity: Finity.new(title), Category(name), Sector(name, side),
+  Toggle/Slider/Dropdown/Button/Textbox/ColorPicker/Keybind/Label.
+- DiscordLib: Window(title), Server(name, icon), Channel(name),
+  Toggle/Slider/Dropdown/Button/Textbox/Colorpicker/Label/Seperator,
+  Notification(title, content, button).
+- Solaris: SolarisLib:New({Name, FolderToSave}), Tab, Section and CreateX
+  elements, Notification.
+- Pepsis / Airstrike / Turtle / Wally: CreateWindow/CreateLib entry points
+  with Tab/Section and CreateX/AddX/NewX element forms.

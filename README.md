@@ -43,6 +43,12 @@ API の全容と注意点は [For ai.txt](For%20ai.txt) にまとめてありま
 - テーマ: `Hako:SaveTheme("名前")` / `Hako:LoadTheme("名前")` → `<Folder>/themes/<名前>.json`
 - 保存先フォルダは Window の `Folder` で決められます（例: `Folder = "myscript"`）
 
+## 互換性
+
+以下の UI ライブラリで作られたスクリプトは、読み込みリンクを Hako に変えるだけで動きます。
+
+Obsidian（ThemeManager / SaveManager 含む）/ LinoriaLib / Rayfield / Orion / WindUI / Fluent / Kavo / MacLib / Luna / DrRay / Venyx / MaterialLua / Bracket / Finity / DiscordLib / Solaris / Pepsis / Airstrike / Turtle / Wally
+
 ## ライセンス
 
 使用は自由ですが、改造・再配布は禁止です（[LICENSE](LICENSE)）

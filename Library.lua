@@ -3213,6 +3213,46 @@ facadeGroup = function(group)
 		return m.CreateColorPicker(self, { Name = text, Default = default, Callback = fn })
 	end
 	function m:UpdateLabel(text) return m.CreateLabel(self, text) end
+	function m:addToggle(text, default, fn)
+		if type(text) == "table" then return m.CreateToggle(self, text) end
+		return m.CreateToggle(self, { Name = text, CurrentValue = default, Callback = fn })
+	end
+	function m:addButton(text, fn)
+		if type(text) == "table" then return m.CreateButton(self, text) end
+		return m.CreateButton(self, { Name = text, Callback = fn })
+	end
+	function m:addSlider(text, min, max, default, fn)
+		if type(text) == "table" then return m.CreateSlider(self, text) end
+		return m.CreateSlider(self, { Name = text, Min = min, Max = max, CurrentValue = default, Callback = fn })
+	end
+	function m:addDropdown(text, options, fn)
+		if type(text) == "table" then return m.CreateDropdown(self, text) end
+		return m.CreateDropdown(self, { Name = text, Options = options, Callback = function(v) if fn then fn(v[1]) end end })
+	end
+	function m:addColorPicker(text, default, fn)
+		if type(text) == "table" then return m.CreateColorPicker(self, text) end
+		return m.CreateColorPicker(self, { Name = text, Default = default, Callback = fn })
+	end
+	function m:addKeybind(text, key, fn)
+		if type(text) == "table" then return m.CreateKeybind(self, text) end
+		return m.CreateKeybind(self, { Name = text, Default = key, Callback = fn })
+	end
+	function m:addTextbox(text, default, fn)
+		if type(text) == "table" then return m.CreateInput(self, text) end
+		return m.CreateInput(self, { Name = text, CurrentValue = default, Callback = fn })
+	end
+	function m:addLabel(text) return m.CreateLabel(self, text) end
+	m.addSection = function(self, name) return self end
+	m.Seperator = m.CreateDivider
+	m.TextField = function(self, cfg)
+		return m.CreateInput(self, { Name = cfg.Title or cfg.Name, Callback = cfg.Callback })
+	end
+	m.ChipSet = function(self, cfg)
+		return m.CreateDropdown(self, { Name = cfg.Title, Options = cfg.Options, Callback = cfg.Callback })
+	end
+	m.DataTable = function(self, cfg)
+		return m.CreateParagraph(self, { Title = cfg.Title or "", Content = "" })
+	end
 	return setmetatable(w, {
 		__index = function(_, k)
 			if m[k] then return m[k] end
@@ -3249,6 +3289,9 @@ local function facadeTab(tab)
 	end
 	m.NewSection = function(self, name) return groupFor(name) end
 	function m:Select() if tab.Show then tab:Show() end end
+	m.addSection = function(self, name) return groupFor(name) end
+	m.Sector = function(self, name, _side) return groupFor(name) end
+	m.Channel = function(self, name) return groupFor(name) end
 	function m:InsertConfigSection(_side)
 		local g = tab:Group("Configuration", "right", { Icon = "save" })
 		local nameBox = g:Input("Config name", { Flag = "__cfg_name", Placeholder = "name" })
@@ -3331,6 +3374,20 @@ local function facadeWindow(win, cfg)
 		end
 		return tg
 	end
+	function w:addPage(name, icon) return addTab(name, icon) end
+	function w:SelectPage(page)
+		if page and page._hako and page._hako.Show then page._hako:Show() end
+	end
+	function w:Category(name) return addTab(name) end
+	function w:Server(name, icon)
+		local t = addTab(name, icon)
+		return t
+	end
+	function w:New(a)
+		if type(a) == "table" then return addTab(a.Title or a.Name, a.Icon) end
+		return addTab(a)
+	end
+	function w:toggle() win:Toggle() end
 	function w:SelectTab(i)
 		local t = tabList[i]
 		if t and t._hako.Show then t._hako:Show() end
@@ -3490,6 +3547,46 @@ function Hako.newTab(name, icon)
 		return t:CreateInput({ Name = text, Callback = fn })
 	end
 	return dt
+end
+
+function Hako.new(title)
+	local win = Hako:Window({ Title = type(title) == "table" and (title.Title or title.Name) or title, Cursor = true })
+	return facadeWindow(win, {})
+end
+function Hako:New(cfg)
+	cfg = cfg or {}
+	local win = Hako:Window({ Title = cfg.Name or cfg.Title, Folder = cfg.FolderToSave, Cursor = true })
+	return facadeWindow(win, cfg)
+end
+function Hako:Create(cfg)
+	cfg = cfg or {}
+	local win = Hako:Window({ Title = cfg.Title or cfg.Name, Cursor = true })
+	return facadeWindow(win, cfg)
+end
+function Hako:Notification(a, b, _c)
+	if type(a) == "table" then
+		Hako:Notify({ Title = a.Title or a.Name, Text = a.Content or a.Description, Time = a.Duration or a.Time })
+	else
+		Hako:Notify({ Title = a, Text = b })
+	end
+end
+
+local prevLoad = Hako.Load
+function Hako:Load(a, b)
+	if type(a) == "table" then
+		local win = Hako:Window({ Title = a.Title or a.Name, Size = a.SizeX and UDim2.fromOffset(a.SizeX, a.SizeY or 460) or nil, Cursor = true })
+		return facadeWindow(win, a)
+	end
+	return prevLoad(Hako, a, b)
+end
+
+local prevWindow = Hako.Window
+function Hako:Window(cfg)
+	if type(cfg) == "string" then
+		local win = origWindow(Hako, { Title = cfg, Cursor = true })
+		return facadeWindow(win, {})
+	end
+	return prevWindow(Hako, cfg)
 end
 
 return Hako
