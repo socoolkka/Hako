@@ -3742,7 +3742,7 @@ function Hako:CreateSettingsPage(_win) end
 
 function Hako:Changelog(cfg)
 	cfg = cfg or {}
-	local folder = cfg.Folder or Hako.Folder or "Hako"
+	local folder = Hako.Folder or "Hako"
 	local version = tostring(cfg.Version or "1")
 	local path = folder .. "/changelog-" .. version .. ".txt"
 	if readfile and isfile and isfile(path) then
