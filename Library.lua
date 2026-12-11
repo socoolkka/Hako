@@ -2055,10 +2055,12 @@ function Hako:Window(cfg)
 		if not gpe and input.KeyCode == win.key then win:Toggle() end
 	end)
 	if UIS.TouchEnabled then
+		local mbText = cfg.ButtonText or cfg.Title or "Hako"
 		local mb = mk("TextButton", {
 			BackgroundColor3 = ink.box, BorderSizePixel = 0, Corner = 4, Stroke = ink.line,
-			Position = UDim2.fromOffset(10, 10), Size = UDim2.fromOffset(56, 30),
-			Font = Enum.Font.Code, Text = cfg.ButtonText or cfg.Title or "Hako", TextColor3 = ink.text, TextSize = 12, Parent = gui,
+			Position = UDim2.fromOffset(10, 10), Size = UDim2.fromOffset(math.max(56, #mbText * 8 + 22), 30),
+			Font = Enum.Font.Code, Text = mbText, TextColor3 = ink.text, TextSize = 12,
+			TextTruncate = Enum.TextTruncate.AtEnd, Parent = gui,
 		})
 		mb.MouseButton1Click:Connect(function() win:Toggle() end)
 		drag(mb, mb)
@@ -3429,14 +3431,15 @@ function Hako:ToggleUI()
 	local win = Hako._wins[#Hako._wins]
 	if win then win:Toggle() end
 end
+local configLoad = Hako.Load
 function Hako:LoadConfiguration()
-	Hako:Load("default")
+	configLoad(Hako, "default")
 end
 function Hako:LoadAutoloadConfig()
-	Hako:Load("default")
+	configLoad(Hako, "default")
 end
 function Hako:LoadAutoLoadConfig()
-	Hako:Load("default")
+	configLoad(Hako, "default")
 end
 function Hako:SetFolder(folder) Hako.Folder = folder end
 function Hako:SetTheme(name)
@@ -3461,6 +3464,12 @@ end
 
 local drWindow
 function Hako:Load(title, _theme)
+	if #Hako._wins > 0 and isfile and isfile(cfgPath(title)) then
+		return configLoad(Hako, title)
+	end
+	if #Hako._wins > 0 and drWindow == nil and title == "default" then
+		return configLoad(Hako, title)
+	end
 	local win = Hako:Window({ Title = title, Cursor = true })
 	drWindow = facadeWindow(win, {})
 	return drWindow
