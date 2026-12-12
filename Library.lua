@@ -1842,6 +1842,26 @@ function Group:Segmented(text, cfg)
 	return note(self, text, obj, row)
 end
 
+function Group:Image(text, cfg)
+	cfg = cfg or {}
+	local hgt = cfg.Height or 120
+	local row = rowBase(self.holder, hgt + 22)
+	local t = label(row, text, 20) t.Position = UDim2.fromOffset(6, 1)
+	local img = mk("ImageLabel", {
+		BackgroundColor3 = ink.bg, BorderSizePixel = 0, Corner = 3, Stroke = ink.line,
+		Position = UDim2.new(0, 6, 0, 20), Size = UDim2.new(1, -12, 0, hgt),
+		ScaleType = cfg.ScaleType or Enum.ScaleType.Fit,
+		Image = cfg.Image and (type(cfg.Image) == "number" and ("rbxassetid://" .. cfg.Image) or cfg.Image) or "",
+		Parent = row,
+	})
+	local obj = {}
+	function obj:SetImage(uri)
+		img.Image = uri and (type(uri) == "number" and ("rbxassetid://" .. uri) or uri) or ""
+	end
+	function obj:SetVisible(v) row.Visible = v and true or false end
+	return note(self, text, obj, row)
+end
+
 local searchBack
 function Hako:Search()
 	closePopups()
