@@ -1671,7 +1671,7 @@ end
 function Group:Grid(text, cfg)
 	cfg = cfg or {}
 	local hgt = cfg.Height or 260
-	local cols = cfg.Columns or 4
+	local cols = cfg.Columns
 	local row = rowBase(self.holder, hgt + 22)
 	local t = label(row, text, 20) t.Position = UDim2.fromOffset(6, 1)
 	local search
@@ -1710,6 +1710,9 @@ function Group:Grid(text, cfg)
 	local function build(items)
 		for _, tile in ipairs(tiles) do tile.btn:Destroy() end
 		tiles = {}
+		if not cols then
+			cols = math.max(1, math.floor((scroll.AbsoluteSize.X - 12 + 6) / 90))
+		end
 		local cellW = math.floor((scroll.AbsoluteSize.X - 12 - (cols - 1) * 6) / cols)
 		if cellW < 40 then cellW = 72 end
 		grid.CellSize = UDim2.fromOffset(cellW, cellW + 22)
@@ -1756,6 +1759,11 @@ function Group:Grid(text, cfg)
 		for _, tile in ipairs(tiles) do
 			tile.btn.Visible = q == "" or tile.searchName:find(q, 1, true) ~= nil
 		end
+	end
+	function obj:SetColumns(n)
+		cols = n
+		build(obj.Items or {})
+		if search and search.Text ~= "" then obj:Filter(search.Text) end
 	end
 	function obj:Set(value)
 		obj.Value = value
