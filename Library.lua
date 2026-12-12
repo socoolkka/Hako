@@ -665,6 +665,9 @@ function Group:Button(text, cfg)
 		armed = false b.Text = text
 		if cfg.Callback then cfg.Callback() end
 	end)
+	function obj:SetVisible(v)
+		row.Visible = v and true or false
+	end
 	function obj:AddButton(text2, cb2)
 		b.Size = UDim2.new(0.5, -2, 1, 0)
 		local b2 = mk("TextButton", {
