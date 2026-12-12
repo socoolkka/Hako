@@ -1698,11 +1698,18 @@ function Group:Grid(text, cfg)
 		PaddingTop = UDim.new(0, 6), PaddingLeft = UDim.new(0, 6),
 		PaddingRight = UDim.new(0, 6), PaddingBottom = UDim.new(0, 6),
 	}).Parent = scroll
-	local obj = { Value = cfg.Default }
+	local obj = { Value = cfg.Multi and (cfg.Default or {}) or cfg.Default, Multi = cfg.Multi }
 	local tiles = {}
+	local function isSelected(v)
+		if cfg.Multi then
+			for _, x in ipairs(obj.Value) do if x == v then return true end end
+			return false
+		end
+		return v == obj.Value
+	end
 	local function paint()
 		for _, tile in ipairs(tiles) do
-			local selected = tile.value == obj.Value
+			local selected = isSelected(tile.value)
 			tile.btn.BackgroundColor3 = selected and ink.accent or ink.box
 			tile.name.TextColor3 = selected and Color3.new(1, 1, 1) or ink.dim
 		end
@@ -1713,9 +1720,8 @@ function Group:Grid(text, cfg)
 		if not cols then
 			cols = math.max(1, math.floor((scroll.AbsoluteSize.X - 12 + 6) / 90))
 		end
-		local cellW = math.floor((scroll.AbsoluteSize.X - 12 - (cols - 1) * 6) / cols)
-		if cellW < 40 then cellW = 72 end
-		grid.CellSize = UDim2.fromOffset(cellW, cellW + 22)
+		local cellH = cfg.CellHeight or 96
+		grid.CellSize = UDim2.new(1 / cols, -math.floor(12 / cols) - 6, 0, cellH)
 		for i, item in ipairs(items) do
 			local name = type(item) == "table" and (item.Name or item.Text or tostring(item.Value)) or tostring(item)
 			local value = type(item) == "table" and (item.Value ~= nil and item.Value or name) or item
@@ -1741,10 +1747,19 @@ function Group:Grid(text, cfg)
 			local tile = { btn = btn, name = nameLabel, value = value, item = item, searchName = name:lower() }
 			table.insert(tiles, tile)
 			btn.MouseButton1Click:Connect(function()
-				obj.Value = value
-				paint()
-				if cfg.Callback then cfg.Callback(value, item) end
-				if obj._cb then obj._cb(value, item) end
+				if cfg.Multi then
+					local found
+					for i, x in ipairs(obj.Value) do if x == value then found = i end end
+					if found then table.remove(obj.Value, found) else table.insert(obj.Value, value) end
+					paint()
+					if cfg.Callback then cfg.Callback(obj.Value, item) end
+					if obj._cb then obj._cb(obj.Value, item) end
+				else
+					obj.Value = value
+					paint()
+					if cfg.Callback then cfg.Callback(value, item) end
+					if obj._cb then obj._cb(value, item) end
+				end
 			end)
 		end
 		paint()
@@ -1860,9 +1875,10 @@ end
 function Tab:_cols()
 	if not self.cols then
 		self.cols = {}
-		for _, s in ipairs({ "left", "right" }) do
+		for _, s in ipairs({ "left", "right", "full" }) do
 			local col = mk("ScrollingFrame", {
-				BackgroundTransparency = 1, BorderSizePixel = 0, Size = UDim2.new(0.5, -4, 1, 0),
+				BackgroundTransparency = 1, BorderSizePixel = 0,
+				Size = s == "full" and UDim2.new(1, 0, 1, 0) or UDim2.new(0.5, -4, 1, 0),
 				CanvasSize = UDim2.new(0, 0, 0, 0), AutomaticCanvasSize = Enum.AutomaticSize.Y,
 				ScrollBarThickness = 3, ScrollBarImageColor3 = ink.accent, Parent = self.page,
 			})
@@ -1875,7 +1891,7 @@ function Tab:_cols()
 end
 
 function Tab:Group(title, side, gcfg)
-	side = side == "right" and "right" or "left"
+	side = (side == "right" or side == "full") and side or "left"
 	self:_cols()
 	local box = mk("Frame", {
 		BackgroundColor3 = ink.box, BorderSizePixel = 0, Corner = 4, Stroke = ink.line,
