@@ -70,6 +70,8 @@ group:Label("text")
 group:Paragraph("Title", "long wrapped text")
 group:Code("print('hi')")
 group:Divider()
+local img = group:Image("Avatar", { Image = "rbxthumb://type=AvatarHeadShot&id=1&w=150&h=150", Height = 120 })
+img:SetImage(uri)  -- obj.Value is the current image uri; SetVisible(bool) also works
 local graph = group:Graph("FPS", { Min = 0, Max = 120, Height = 48 })
 graph:Push(value)
 group:Color("Chams", { Flag = "chams", Default = Color3.fromRGB(120,80,255),
@@ -232,7 +234,7 @@ AddTabbox/AddLeftTabbox/AddRightTabbox, AddToggle/AddCheckbox, AddSlider
 (Rounding/Suffix/Prefix/FormatDisplayValue), AddInput, AddDropdown (index
 Default, Multi map values, dictionary Values, SpecialType Player/Team,
 SetValues, AllowNull), AddButton (Func, DoubleClick, sub-buttons),
-AddLabel (all forms), AddDivider, AddDependencyBox/SetupDependency,
+AddLabel (all forms), AddDivider, AddImage (SetImage), AddDependencyBox/SetupDependency,
 AddColorPicker (SetValueRGB, Transparency), AddKeyPicker (MB1/MB2, modes,
 SyncToggleState, GetState, OnClick, SetValue({key, mode})),
 Library.Toggles / Library.Options with .Value, :SetValue, :OnChanged,
@@ -243,7 +245,7 @@ ThemeManager: SetLibrary/SetFolder/ApplyToTab/ApplyToGroupbox (built-in
 themes are Hako/Midnight/Sakura/Forest/Mono, custom themes save/load).
 SaveManager: SetLibrary/SetFolder/SetSubFolder/IgnoreThemeSettings/
 SetIgnoreIndexes/BuildConfigSection/LoadAutoloadConfig (autoload.txt).
-Not reproduced: Obsidian-only extras such as AddViewport/AddImage/AddVideo,
+Not reproduced: Obsidian-only extras such as AddViewport/AddVideo,
 sub-tabs, snapping, and the keybind menu.
 
 Other library compatibility (link swap only)
