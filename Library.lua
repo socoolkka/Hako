@@ -1720,7 +1720,8 @@ function Group:Grid(text, cfg)
 		if not cols then
 			cols = math.max(1, math.floor((scroll.AbsoluteSize.X - 12 + 6) / 90))
 		end
-		local cellH = cfg.CellHeight or 96
+		local cellW = (scroll.AbsoluteSize.X - 12 - (cols - 1) * 6) / cols
+		local cellH = cfg.CellHeight or math.max(56, cellW + 22)
 		grid.CellSize = UDim2.new(1 / cols, -math.floor(12 / cols) - 6, 0, cellH)
 		for i, item in ipairs(items) do
 			local name = type(item) == "table" and (item.Name or item.Text or tostring(item.Value)) or tostring(item)
@@ -1792,6 +1793,44 @@ function Group:Grid(text, cfg)
 		search:GetPropertyChangedSignal("Text"):Connect(function() obj:Filter(search.Text) end)
 	end
 	obj:SetItems(cfg.Items or cfg.Values or {})
+	return note(self, text, obj, row)
+end
+
+function Group:Segmented(text, cfg)
+	cfg = cfg or {}
+	local row = rowBase(self.holder, 30)
+	local values = cfg.Values or {}
+	local obj = { Value = cfg.Default or values[1] }
+	local btns = {}
+	local function paint()
+		for _, b in ipairs(btns) do
+			local selected = b.value == obj.Value
+			b.btn.BackgroundColor3 = selected and ink.accent or ink.row
+			b.btn.TextColor3 = selected and Color3.new(1, 1, 1) or ink.dim
+		end
+	end
+	for i, v in ipairs(values) do
+		local btn = mk("TextButton", {
+			BackgroundColor3 = ink.row, BorderSizePixel = 0, Corner = 4, Stroke = ink.line,
+			Position = UDim2.new((i - 1) / #values, 6, 0, 3),
+			Size = UDim2.new(1 / #values, -10, 0, 24),
+			Font = Enum.Font.Code, Text = tostring(v), TextColor3 = ink.dim, TextSize = 13,
+			AutoButtonColor = false, Parent = row,
+		})
+		table.insert(btns, { btn = btn, value = v })
+		btn.MouseButton1Click:Connect(function()
+			obj.Value = v
+			paint()
+			if cfg.Callback then cfg.Callback(v) end
+			if obj._cb then obj._cb(v) end
+		end)
+	end
+	function obj:Set(v)
+		obj.Value = v
+		paint()
+	end
+	function obj:OnChanged(fn) obj._cb = fn end
+	paint()
 	return note(self, text, obj, row)
 end
 
