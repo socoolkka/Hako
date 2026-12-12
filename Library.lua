@@ -2360,6 +2360,9 @@ function Hako:Window(cfg)
 		end
 	end
 	winScale.Parent = frame
+	local glowScale = Instance.new("UIScale")
+	glowScale.Scale = winScale.Scale
+	glowScale.Parent = glow
 	winScale:GetPropertyChangedSignal("Scale"):Connect(function()
 		glowScale.Scale = winScale.Scale
 	end)
