@@ -1775,6 +1775,9 @@ function Group:Grid(text, cfg)
 			tile.btn.Visible = q == "" or tile.searchName:find(q, 1, true) ~= nil
 		end
 	end
+	function obj:SetVisible(v)
+		row.Visible = v and true or false
+	end
 	function obj:SetColumns(n)
 		cols = n
 		build(obj.Items or {})
