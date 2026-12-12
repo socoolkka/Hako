@@ -564,7 +564,7 @@ function Group:Toggle(text, cfg)
 		Position = UDim2.fromOffset(6, 5), Size = UDim2.fromOffset(30, 16), Parent = row,
 	})
 	local knob = mk("Frame", {
-		BackgroundColor3 = ink.text, BorderSizePixel = 0, Corner = 6,
+		BackgroundColor3 = ink.text, BorderSizePixel = 0, Corner = 6, Active = false,
 		Position = UDim2.fromOffset(2, 2), Size = UDim2.fromOffset(12, 12), Parent = box,
 	})
 	local t = label(row, text, 26) t.Position = UDim2.fromOffset(42, 0)
@@ -580,6 +580,11 @@ function Group:Toggle(text, cfg)
 	obj._row = row obj._ax = 0
 	function obj:AddColorPicker(name, c) return attach.color(row, obj, name, c) end
 	function obj:AddKeyPicker(name, c) return attach.key(row, obj, name, c) end
+	local hit = mk("TextButton", {
+		BackgroundTransparency = 1, Text = "", AutoButtonColor = false,
+		Size = UDim2.new(1, -90, 1, 0), ZIndex = 5, Parent = row,
+	})
+	hit.MouseButton1Click:Connect(function() obj:Set(not obj.Value) end)
 	box.MouseButton1Click:Connect(function() obj:Set(not obj.Value) end)
 	obj:Set(obj.Value, true)
 	return note(self, text, reg(obj), row)
