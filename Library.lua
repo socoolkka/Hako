@@ -2758,6 +2758,14 @@ local function buildConfig(tab, side)
 	local dd = g:Dropdown("Load", { Flag = "__cfg_load", Values = Hako:ListConfigs(), AllowNull = true })
 	g:Button("Load selected", function() if dd.Value then Hako:Load(dd.Value) end end)
 	g:Button("Refresh list", function() dd:SetValues(Hako:ListConfigs()) end)
+	g:Button("Set as autoload", function()
+		local name = dd.Value or current
+		if writefile then
+			if makefolder and not (isfolder and isfolder(Hako.Folder)) then pcall(makefolder, Hako.Folder) end
+			pcall(writefile, Hako.Folder .. "/autoload.txt", name)
+		end
+		Hako:Notify("autoload: " .. name)
+	end)
 end
 
 function Win:ConfigTab(name)
@@ -4109,6 +4117,16 @@ function Hako:KeySystem(cfg)
 		if cfg.Callback then cfg.Callback(ok, received) end
 	end)
 	return obj
+end
+
+function Hako:LoadAutoloadConfig()
+	if not readfile or not isfile then return false end
+	local path = (Hako.Folder or "Hako") .. "/autoload.txt"
+	if not isfile(path) then return false end
+	local name = readfile(path):gsub("%s+$", "")
+	if name == "" then return false end
+	Hako:Load(name)
+	return true
 end
 
 return Hako
