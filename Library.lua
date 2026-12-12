@@ -1668,6 +1668,107 @@ function Group:AvatarPreview(text, cfg)
 	return note(self, text, obj, row)
 end
 
+function Group:Grid(text, cfg)
+	cfg = cfg or {}
+	local hgt = cfg.Height or 260
+	local cols = cfg.Columns or 4
+	local row = rowBase(self.holder, hgt + 22)
+	local t = label(row, text, 20) t.Position = UDim2.fromOffset(6, 1)
+	local search
+	if cfg.Searchable ~= false then
+		search = mk("TextBox", {
+			BackgroundColor3 = ink.row, BorderSizePixel = 0, Corner = 3, Stroke = ink.line,
+			AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -6, 0, 0), Size = UDim2.fromOffset(130, 20),
+			Font = Enum.Font.Code, Text = "", PlaceholderText = "Search...", TextColor3 = ink.text,
+			PlaceholderColor3 = ink.dim, TextSize = 12, ClearTextOnFocus = false, Parent = row,
+		})
+	end
+	local scroll = mk("ScrollingFrame", {
+		BackgroundColor3 = ink.bg, BorderSizePixel = 0, Corner = 3, Stroke = ink.line,
+		Position = UDim2.new(0, 6, 0, 20), Size = UDim2.new(1, -12, 0, hgt),
+		ScrollBarThickness = 3, ScrollBarImageColor3 = ink.accent,
+		CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		ScrollingDirection = Enum.ScrollingDirection.Y, Parent = row,
+	})
+	local grid = mk("UIGridLayout", {
+		CellPadding = UDim2.fromOffset(6, 6), SortOrder = Enum.SortOrder.LayoutOrder,
+	})
+	grid.Parent = scroll
+	mk("UIPadding", {
+		PaddingTop = UDim.new(0, 6), PaddingLeft = UDim.new(0, 6),
+		PaddingRight = UDim.new(0, 6), PaddingBottom = UDim.new(0, 6),
+	}).Parent = scroll
+	local obj = { Value = cfg.Default }
+	local tiles = {}
+	local function paint()
+		for _, tile in ipairs(tiles) do
+			local selected = tile.value == obj.Value
+			tile.btn.BackgroundColor3 = selected and ink.accent or ink.box
+			tile.name.TextColor3 = selected and Color3.new(1, 1, 1) or ink.dim
+		end
+	end
+	local function build(items)
+		for _, tile in ipairs(tiles) do tile.btn:Destroy() end
+		tiles = {}
+		local cellW = math.floor((scroll.AbsoluteSize.X - 12 - (cols - 1) * 6) / cols)
+		if cellW < 40 then cellW = 72 end
+		grid.CellSize = UDim2.fromOffset(cellW, cellW + 22)
+		for i, item in ipairs(items) do
+			local name = type(item) == "table" and (item.Name or item.Text or tostring(item.Value)) or tostring(item)
+			local value = type(item) == "table" and (item.Value ~= nil and item.Value or name) or item
+			local icon = type(item) == "table" and (item.Icon or item.Image) or nil
+			local btn = mk("TextButton", {
+				BackgroundColor3 = ink.box, BorderSizePixel = 0, Corner = 4, Stroke = ink.line,
+				Text = "", AutoButtonColor = false, LayoutOrder = i, Parent = scroll,
+			})
+			if icon then
+				mk("ImageLabel", {
+					BackgroundTransparency = 1,
+					Image = type(icon) == "number" and ("rbxassetid://" .. icon) or icon,
+					Position = UDim2.fromOffset(6, 4), Size = UDim2.new(1, -12, 1, -28),
+					ScaleType = Enum.ScaleType.Fit, Parent = btn,
+				})
+			end
+			local nameLabel = label(btn, name, 16, ink.dim)
+			nameLabel.AnchorPoint = Vector2.new(0.5, 1)
+			nameLabel.Position = UDim2.new(0.5, 0, 1, -2)
+			nameLabel.Size = UDim2.new(1, -6, 0, 16)
+			nameLabel.TextXAlignment = Enum.TextXAlignment.Center
+			nameLabel.TextSize = 11
+			local tile = { btn = btn, name = nameLabel, value = value, item = item, searchName = name:lower() }
+			table.insert(tiles, tile)
+			btn.MouseButton1Click:Connect(function()
+				obj.Value = value
+				paint()
+				if cfg.Callback then cfg.Callback(value, item) end
+				if obj._cb then obj._cb(value, item) end
+			end)
+		end
+		paint()
+	end
+	function obj:SetItems(items)
+		obj.Items = items or {}
+		build(obj.Items)
+		if search and search.Text ~= "" then obj:Filter(search.Text) end
+	end
+	function obj:Filter(text)
+		local q = (text or ""):lower()
+		for _, tile in ipairs(tiles) do
+			tile.btn.Visible = q == "" or tile.searchName:find(q, 1, true) ~= nil
+		end
+	end
+	function obj:Set(value)
+		obj.Value = value
+		paint()
+	end
+	function obj:OnChanged(fn) obj._cb = fn end
+	if search then
+		search:GetPropertyChangedSignal("Text"):Connect(function() obj:Filter(search.Text) end)
+	end
+	obj:SetItems(cfg.Items or cfg.Values or {})
+	return note(self, text, obj, row)
+end
+
 local searchBack
 function Hako:Search()
 	closePopups()
