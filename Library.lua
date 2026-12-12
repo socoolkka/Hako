@@ -1671,28 +1671,6 @@ function Group:AvatarPreview(text, cfg)
 	return note(self, text, obj, row)
 end
 
-function Group:Image(text, cfg)
-	cfg = cfg or {}
-	local hgt = cfg.Height or 120
-	local row = rowBase(self.holder, hgt + 22)
-	local t = label(row, text, 20) t.Position = UDim2.fromOffset(6, 1)
-	local img = mk("ImageLabel", {
-		BackgroundColor3 = ink.bg, BorderSizePixel = 0, Corner = 3, Stroke = ink.line,
-		Position = UDim2.new(0, 6, 0, 20), Size = UDim2.new(1, -12, 0, hgt),
-		Image = cfg.Image or "", ImageTransparency = cfg.Transparency or 0,
-		ScaleType = Enum.ScaleType.Fit, Parent = row,
-	})
-	local obj = { Value = cfg.Image or "" }
-	function obj:SetImage(uri)
-		obj.Value = uri or ""
-		img.Image = obj.Value
-	end
-	function obj:SetVisible(v)
-		row.Visible = v and true or false
-	end
-	return note(self, text, obj, row)
-end
-
 function Group:Grid(text, cfg)
 	cfg = cfg or {}
 	local hgt = cfg.Height or 260
@@ -2249,8 +2227,10 @@ function Hako:Window(cfg)
 		Position = UDim2.fromOffset(60, 70), Size = UDim2.fromOffset(w, h), GroupTransparency = 1, Parent = gui,
 	})
 	local glow = mk("Frame", {
-		BackgroundTransparency = 1, BorderSizePixel = 0, Corner = 5, ZIndex = 0, Parent = gui,
+		BackgroundTransparency = 1, BorderSizePixel = 0, Corner = 5, ZIndex = 0, Active = false, Parent = gui,
 	})
+	local glowScale = Instance.new("UIScale")
+	glowScale.Parent = glow
 	local glowStroke = Instance.new("UIStroke")
 	glowStroke.Color = ink.accent
 	glowStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
@@ -2382,9 +2362,6 @@ function Hako:Window(cfg)
 		end
 	end
 	winScale.Parent = frame
-	local glowScale = Instance.new("UIScale")
-	glowScale.Scale = winScale.Scale
-	glowScale.Parent = glow
 	winScale:GetPropertyChangedSignal("Scale"):Connect(function()
 		glowScale.Scale = winScale.Scale
 	end)
@@ -3244,19 +3221,6 @@ wrapGroup = function(group)
 	end
 	function methods:AddDivider()
 		return group:Divider()
-	end
-	function methods:AddImage(a, b)
-		local id, cfg
-		if type(a) == "string" and type(b) == "table" then
-			id, cfg = a, b
-		else
-			cfg = type(a) == "table" and a or {}
-		end
-		local image = cfg.Image
-		if image == "user" then image = "" end
-		local obj = group:Image(cfg.Text or id or "", { Image = image, Height = cfg.Height, Transparency = cfg.Transparency })
-		if id then Hako.Options[id] = obj end
-		return obj
 	end
 	function methods:AddDependencyBox()
 		local dep = group:Depbox()
