@@ -3098,7 +3098,7 @@ local function buildConfig(tab, side)
 	end)
 	dd = g:Dropdown("Config list", { Flag = "__cfg_load", Values = Hako:ListConfigs(), AllowNull = true })
 	g:Button("Load config", function()
-		if dd.Value then Hako:Load(dd.Value) Hako:Notify("loaded " .. dd.Value) end
+		if dd.Value then Hako:Load(dd.Value, true) Hako:Notify("loaded " .. dd.Value) end
 	end)
 	g:Button("Save config", function()
 		if dd.Value then Hako:Save(dd.Value) Hako:Notify("saved " .. dd.Value) end
@@ -3254,7 +3254,7 @@ function Hako:Save(name)
 	return ok
 end
 
-function Hako:Load(name)
+function Hako:Load(name, fireCallbacks)
 	if not readfile or not isfile then return false end
 	local path = cfgPath(name)
 	if not isfile(path) then
@@ -3311,6 +3311,7 @@ function Hako:Load(name)
 		layoutData.notify = n
 		applyNotifyPos()
 	end
+	local appliedFlags = {}
 	for flag, v in pairs(decoded) do
 		if flag:sub(-8) == "Gradient" and type(v) == "table" and (v.Stops or v.From) then
 			local gset = Hako._grad[flag:sub(1, #flag - 8)]
@@ -3327,6 +3328,15 @@ function Hako:Load(name)
 		local set = Hako._set[flag]
 		if set then
 			if type(v) == "table" and #v == 3 and type(v[1]) == "number" and Hako.Flags[flag] and typeof(Hako.Flags[flag]) == "Color3" then set(Color3.fromRGB(v[1], v[2], v[3])) else set(v) end
+			appliedFlags[flag] = true
+		end
+	end
+	if fireCallbacks then
+		for _, entry in ipairs(Hako._elements) do
+			local obj = entry.obj
+			if obj and obj.Flag and appliedFlags[obj.Flag] and obj.Callback and not obj.GetState then
+				task.spawn(obj.Callback, obj.Value)
+			end
 		end
 	end
 	return true
@@ -4095,7 +4105,7 @@ local function facadeTab(tab)
 		end)
 		dd = g:Dropdown("Config list", { Flag = "__cfg_load", Values = Hako:ListConfigs(), AllowNull = true })
 		g:Button("Load config", function()
-			if dd.Value then Hako:Load(dd.Value) Hako:Notify("loaded " .. dd.Value) end
+			if dd.Value then Hako:Load(dd.Value, true) Hako:Notify("loaded " .. dd.Value) end
 		end)
 		g:Button("Save config", function()
 			if dd.Value then Hako:Save(dd.Value) Hako:Notify("saved " .. dd.Value) end

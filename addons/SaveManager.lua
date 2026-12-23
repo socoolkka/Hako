@@ -49,7 +49,7 @@ function SaveManager:BuildConfigSection(tab, _icon)
 	g:Button("Load config", function()
 		local name = list.Value
 		if name and name ~= "" then
-			withFolder(self, function(l) l:Load(name) end)
+			withFolder(self, function(l) l:Load(name, true) end)
 			lib:Notify("loaded " .. name)
 		end
 	end)
