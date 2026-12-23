@@ -102,6 +102,27 @@ local function mk(class, props)
 		if props.TextSize then o.TextSize = props.TextSize * Hako.TextScale end
 		table.insert(textBinds, { o = o, size = props.TextSize })
 	end
+	if class == "ScrollingFrame" then
+		local function clampScroll()
+			local view, canvas = o.AbsoluteSize, o.AbsoluteCanvasSize
+			if view.X <= 0 or view.Y <= 0 or canvas.X <= 0 or canvas.Y <= 0 then return end
+			local scale, node = 1, o.Parent
+			while node do
+				local sc = node:FindFirstChildOfClass("UIScale")
+				if sc then scale = sc.Scale break end
+				node = node.Parent
+			end
+			if scale <= 0 then scale = 1 end
+			local maxX = math.max(0, canvas.X / scale - view.X / scale)
+			local maxY = math.max(0, canvas.Y / scale - view.Y / scale)
+			local pos = o.CanvasPosition
+			if pos.X > maxX + 1 or pos.Y > maxY + 1 then
+				o.CanvasPosition = Vector2.new(math.min(pos.X, maxX), math.min(pos.Y, maxY))
+			end
+		end
+		o:GetPropertyChangedSignal("AbsoluteCanvasSize"):Connect(clampScroll)
+		o:GetPropertyChangedSignal("AbsoluteSize"):Connect(clampScroll)
+	end
 	return o
 end
 
@@ -287,7 +308,8 @@ function Hako:SetCursor(id)
 	end
 	if not gui then return end
 	local tint = nil
-	if id == true or id == "default" then
+	local isDefault = (id == true or id == "default")
+	if isDefault then
 		id = "rbxasset://textures/Cursors/KeyboardMouse/ArrowCursor.png"
 		tint = ink.accent
 	elseif type(id) == "number" then
@@ -299,7 +321,7 @@ function Hako:SetCursor(id)
 	})
 	local inset = game:GetService("GuiService"):GetGuiInset()
 	cursorConns = {}
-	if UIS.MouseEnabled then
+	if UIS.MouseEnabled and not isDefault then
 		UIS.MouseIconEnabled = false
 		table.insert(cursorConns, game:GetService("RunService").RenderStepped:Connect(function()
 			if not cursorImg then return end
@@ -308,6 +330,9 @@ function Hako:SetCursor(id)
 			cursorImg.Position = UDim2.fromOffset(m.X, m.Y)
 			cursorImg.ImageTransparency = 0
 		end))
+	else
+		cursorImg.ImageTransparency = 1
+		if UIS.MouseEnabled then UIS.MouseIconEnabled = true end
 	end
 	if UIS.TouchEnabled then
 		cursorImg.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -887,7 +912,22 @@ function Group:Dropdown(text, cfg)
 	cfg = cfg or {}
 	local multi = cfg.Multi or false
 	local obj = { Flag = cfg.Flag or text, Callback = cfg.Callback, Options = cfg.Values or {} }
-	obj.Value = cfg.Default or (multi and {} or obj.Options[1])
+	local function optName(entry)
+		if type(entry) == "table" then return entry.Name or entry.Value or entry[1] end
+		return entry
+	end
+	local function optIcon(entry)
+		if type(entry) == "table" and entry.Icon then return entry.Icon end
+		if cfg.Icons then return cfg.Icons[optName(entry)] end
+		return nil
+	end
+	local function iconFor(name)
+		for _, entry in ipairs(obj.Options) do
+			if optName(entry) == name then return optIcon(entry) end
+		end
+		return cfg.Icons and cfg.Icons[name] or nil
+	end
+	obj.Value = cfg.Default or (multi and {} or optName(obj.Options[1]))
 	local row = rowBase(self.holder, 44)
 	local t = label(row, text, 20) t.Position = UDim2.fromOffset(6, 1)
 	local btn = mk("TextButton", {
@@ -896,16 +936,38 @@ function Group:Dropdown(text, cfg)
 		Font = Enum.Font.Code, TextColor3 = ink.text, TextSize = 12,
 		TextXAlignment = Enum.TextXAlignment.Left, Parent = row,
 	})
-	new("UIPadding", { PaddingLeft = UDim.new(0, 6) }).Parent = btn
+	btn.Text = ""
+	local btnIcon = mk("ImageLabel", {
+		BackgroundTransparency = 1, AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.new(0, 5, 0.5, 0), Size = UDim2.fromOffset(15, 15),
+		ScaleType = Enum.ScaleType.Fit, Visible = false, Parent = btn,
+	})
+	local btnText = mk("TextLabel", {
+		BackgroundTransparency = 1, Position = UDim2.new(0, 6, 0, 0),
+		Size = UDim2.new(1, -28, 1, 0), Font = Enum.Font.Code, Text = "",
+		TextColor3 = ink.text, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left,
+		Parent = btn,
+	})
 	local chev = mk("TextLabel", {
 		BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -12, 0.5, 0),
 		Size = UDim2.fromOffset(14, 14), Font = Enum.Font.Code, Text = "v", TextColor3 = ink.dim, TextSize = 12, Parent = btn,
 	})
 	local function show()
 		if multi then
-			btn.Text = #obj.Value > 0 and table.concat(obj.Value, ", ") or "..."
+			btnText.Text = #obj.Value > 0 and table.concat(obj.Value, ", ") or "..."
+			btnIcon.Visible = false
+			btnText.Position = UDim2.new(0, 6, 0, 0)
 		else
-			btn.Text = tostring(obj.Value or "...")
+			btnText.Text = tostring(obj.Value or "...")
+			local icon = obj.Value and iconFor(obj.Value)
+			if icon then
+				btnIcon.Image = icon
+				btnIcon.Visible = true
+				btnText.Position = UDim2.new(0, 25, 0, 0)
+			else
+				btnIcon.Visible = false
+				btnText.Position = UDim2.new(0, 6, 0, 0)
+			end
 		end
 	end
 	function obj:Set(v, silent)
@@ -914,10 +976,12 @@ function Group:Dropdown(text, cfg)
 	end
 	function obj:SetValues(list)
 		obj.Options = list
-		if not multi and obj.Value ~= nil and not table.find(list, obj.Value) then obj:Set(list[1], true) end
+		local names = {}
+		for _, entry in ipairs(list) do table.insert(names, optName(entry)) end
+		if not multi and obj.Value ~= nil and not table.find(names, obj.Value) then obj:Set(names[1], true) end
 		if multi then
 			local keep = {}
-			for _, v in ipairs(obj.Value) do if table.find(list, v) then table.insert(keep, v) end end
+			for _, v in ipairs(obj.Value) do if table.find(names, v) then table.insert(keep, v) end end
 			obj:Set(keep, true)
 		end
 		show()
@@ -941,7 +1005,12 @@ function Group:Dropdown(text, cfg)
 			obj.Options = list
 		end
 		local searchable = cfg.Searchable
-		local h = math.min(#obj.Options * 22 + 8 + (searchable and 26 or 0), 216)
+		local opts = obj.Options
+		if cfg.AllowNull and not multi then
+			opts = { "None" }
+			for _, v in ipairs(obj.Options) do table.insert(opts, v) end
+		end
+		local h = math.min(#opts * 22 + 8 + (searchable and 26 or 0), 216)
 		local p = popup(btn, btn.AbsoluteSize.X, h)
 		local top = 0
 		local search
@@ -958,26 +1027,37 @@ function Group:Dropdown(text, cfg)
 		end
 		local scroll = mk("ScrollingFrame", {
 			BackgroundTransparency = 1, BorderSizePixel = 0, Position = UDim2.fromOffset(0, top), Size = UDim2.new(1, 0, 1, -top),
-			CanvasSize = UDim2.fromOffset(0, #obj.Options * 22 + 8), ScrollBarThickness = 3,
+			CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollBarThickness = 3,
 			ScrollBarImageColor3 = ink.accent, Parent = p,
 		})
 		mk("UIListLayout", { Padding = UDim.new(0, 2), SortOrder = Enum.SortOrder.LayoutOrder }).Parent = scroll
 		mk("UIPadding", { PaddingTop = UDim.new(0, 4), PaddingLeft = UDim.new(0, 4), PaddingRight = UDim.new(0, 4) }).Parent = scroll
 		local optBtns = {}
-		local opts = obj.Options
-		if cfg.AllowNull and not multi then
-			opts = { "None" }
-			for _, v in ipairs(obj.Options) do table.insert(opts, v) end
-		end
-		for _, name in ipairs(opts) do
+		for _, entry in ipairs(opts) do
+			local name = optName(entry)
+			local icon = optIcon(entry)
 			local on = multi and table.find(obj.Value, name) or obj.Value == name
 			local o = mk("TextButton", {
 				BackgroundColor3 = on and ink.row or ink.box, BorderSizePixel = 0, Corner = 3,
-				Size = UDim2.new(1, 0, 0, 20), Font = Enum.Font.Code, Text = name,
+				Size = UDim2.new(1, 0, 0, 20), Font = Enum.Font.Code, Text = "",
 				TextColor3 = on and ink.accent or ink.text, TextSize = 12,
 				TextXAlignment = Enum.TextXAlignment.Left, Parent = scroll,
 			})
-			new("UIPadding", { PaddingLeft = UDim.new(0, 6) }).Parent = o
+			o.Name = name
+			if icon then
+				mk("ImageLabel", {
+					BackgroundTransparency = 1, AnchorPoint = Vector2.new(0, 0.5),
+					Position = UDim2.new(0, 5, 0.5, 0), Size = UDim2.fromOffset(15, 15),
+					ScaleType = Enum.ScaleType.Fit, Image = icon, Parent = o,
+				})
+			end
+			local oText = mk("TextLabel", {
+				BackgroundTransparency = 1, Position = UDim2.new(0, icon and 25 or 6, 0, 0),
+				Size = UDim2.new(1, icon and -29 or -10, 1, 0), Font = Enum.Font.Code, Text = name,
+				TextColor3 = on and ink.accent or ink.text, TextSize = 12,
+				TextXAlignment = Enum.TextXAlignment.Left, Parent = o,
+			})
+			oText.Name = "Text"
 			table.insert(optBtns, o)
 			o.MouseButton1Click:Connect(function()
 				if cfg.AllowNull and not multi and name == "None" then obj:Set(nil)
@@ -989,17 +1069,32 @@ function Group:Dropdown(text, cfg)
 					obj:Set(name)
 				end
 				for _, b in ipairs(optBtns) do
-					local bon = multi and table.find(obj.Value, b.Text) or obj.Value == b.Text
+					local bon = multi and table.find(obj.Value, b.Name) or obj.Value == b.Name
 					b.BackgroundColor3 = bon and ink.row or ink.box
 					b.TextColor3 = bon and ink.accent or ink.text
+					local bl = b:FindFirstChild("Text")
+					if bl then bl.TextColor3 = bon and ink.accent or ink.text end
 				end
 			end)
 		end
 		if search then
 			search:GetPropertyChangedSignal("Text"):Connect(function()
 				local q = search.Text:lower()
-				for _, o in ipairs(optBtns) do o.Visible = q == "" or o.Text:lower():find(q, 1, true) ~= nil end
+				for _, o in ipairs(optBtns) do o.Visible = q == "" or o.Name:lower():find(q, 1, true) ~= nil end
+				scroll.CanvasPosition = Vector2.new(0, 0)
 			end)
+		end
+		for i, o in ipairs(optBtns) do
+			local on = multi and table.find(obj.Value, o.Name) or obj.Value == o.Name
+				or (cfg.AllowNull and not multi and obj.Value == nil and o.Name == "None")
+			if on then
+				local y = 4 + (i - 1) * 22
+				local view = h - top
+				local maxY = math.max(0, #optBtns * 22 + 6 - view)
+				local target = math.clamp(y - view / 2 + 10, 0, maxY)
+				task.defer(function() if scroll.Parent then scroll.CanvasPosition = Vector2.new(0, target) end end)
+				break
+			end
 		end
 	end)
 	obj:Set(obj.Value, true)
@@ -1772,6 +1867,17 @@ function Group:Grid(text, cfg)
 			end)
 		end
 		paint()
+		for i, tile in ipairs(tiles) do
+			if isSelected(tile.value) then
+				local rows = math.ceil(#tiles / cols)
+				local content = 12 + rows * cellH + math.max(0, rows - 1) * 6
+				local maxY = math.max(0, content - hgt)
+				local y = 6 + math.floor((i - 1) / cols) * (cellH + 6)
+				local target = math.clamp(y - hgt / 2 + cellH / 2, 0, maxY)
+				task.defer(function() if scroll.Parent then scroll.CanvasPosition = Vector2.new(0, target) end end)
+				break
+			end
+		end
 	end
 	function obj:SetItems(items)
 		obj.Items = items or {}
@@ -1783,6 +1889,7 @@ function Group:Grid(text, cfg)
 		for _, tile in ipairs(tiles) do
 			tile.btn.Visible = q == "" or tile.searchName:find(q, 1, true) ~= nil
 		end
+		scroll.CanvasPosition = Vector2.new(0, 0)
 	end
 	function obj:SetVisible(v)
 		row.Visible = v and true or false
@@ -1897,6 +2004,7 @@ function Hako:Search()
 	})
 	mk("UIListLayout", { Padding = UDim.new(0, 2), SortOrder = Enum.SortOrder.LayoutOrder }).Parent = results
 	local function fill(q)
+		results.CanvasPosition = Vector2.new(0, 0)
 		for _, c in ipairs(results:GetChildren()) do
 			if c:IsA("TextButton") then c:Destroy() end
 		end
@@ -1953,6 +2061,7 @@ function Tab:_cols()
 				ScrollBarThickness = 3, ScrollBarImageColor3 = ink.accent, Parent = self.page,
 			})
 			col.Position = s == "right" and UDim2.new(0.5, 4, 0, 0) or UDim2.new(0, 0, 0, 0)
+		if s == "full" then col.Visible = false end
 			mk("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }).Parent = col
 			self.cols[s] = col
 		end
@@ -1963,6 +2072,11 @@ end
 function Tab:Group(title, side, gcfg)
 	side = (side == "right" or side == "full") and side or "left"
 	self:_cols()
+	if side == "full" then
+		self.cols.full.Visible = true
+		self.cols.left.Visible = false
+		self.cols.right.Visible = false
+	end
 	local box = mk("Frame", {
 		BackgroundColor3 = ink.box, BorderSizePixel = 0, Corner = 4, Stroke = ink.line,
 		Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Parent = self.cols[side],
@@ -2095,6 +2209,42 @@ local function layoutTabBtn(win, tab)
 	end
 end
 
+local function scrollTabIntoView(win, tab)
+	local list, btn = win.tabList, tab and tab._btn
+	if not list or not btn or btn.Parent ~= list then return end
+	local scale = win._dpiScale and win._dpiScale.Scale or 1
+	if scale <= 0 then scale = 1 end
+	if win._tabPos == "Top" then
+		local x, w = btn.Position.X.Offset, btn.Size.X.Offset
+		local view, cur = list.AbsoluteSize.X / scale, list.CanvasPosition.X
+		if view <= 0 then return end
+		local target = cur
+		if x < cur + 6 then
+			target = x - 6
+		elseif x + w > cur + view - 6 then
+			target = x + w - view + 6
+		end
+		target = math.max(0, target)
+		if math.abs(target - cur) > 1 or list.CanvasPosition.Y ~= 0 then
+			tw(list, { CanvasPosition = Vector2.new(target, 0) }, 0.2)
+		end
+	else
+		local y, h = btn.Position.Y.Offset, btn.Size.Y.Offset
+		local view, cur = list.AbsoluteSize.Y / scale, list.CanvasPosition.Y
+		if view <= 0 then return end
+		local target = cur
+		if y < cur + 6 then
+			target = y - 6
+		elseif y + h > cur + view - 6 then
+			target = y + h - view + 6
+		end
+		target = math.max(0, target)
+		if math.abs(target - cur) > 1 or list.CanvasPosition.X ~= 0 then
+			tw(list, { CanvasPosition = Vector2.new(0, target) }, 0.2)
+		end
+	end
+end
+
 function Win:SetTabPosition(pos, silent)
 	self._tabPos = pos
 	self.tabLayout.HorizontalAlignment = Enum.HorizontalAlignment.Left
@@ -2125,7 +2275,18 @@ function Win:SetTabPosition(pos, silent)
 		if footer then footer.Position = UDim2.new(0, 154, 1, -22) end
 		self.tabLayout.FillDirection = Enum.FillDirection.Vertical
 	end
+	if pos == "Top" then
+		self.tabList.ScrollingDirection = Enum.ScrollingDirection.X
+		self.tabList.AutomaticCanvasSize = Enum.AutomaticSize.X
+	else
+		self.tabList.ScrollingDirection = Enum.ScrollingDirection.Y
+		self.tabList.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	end
 	for _, tab in ipairs(self.tabs) do layoutTabBtn(self, tab) end
+	if self._selectedTab then
+		local selected = self._selectedTab
+		task.defer(function() scrollTabIntoView(self, selected) end)
+	end
 	if not silent then setUi("tabPos", pos) end
 end
 
@@ -2160,7 +2321,9 @@ function Win:Tab(name, icon)
 			if t._ind then tw(t._ind, { BackgroundTransparency = 1 }, 0.12) end
 		end
 		page.Visible = true
+		self._selectedTab = tab
 		paintTab()
+		scrollTabIntoView(self, tab)
 		if tab._ind then tw(tab._ind, { BackgroundTransparency = 0 }, 0.12) end
 		page.Position = UDim2.fromOffset(10, 0)
 		tw(page, { Position = UDim2.fromOffset(0, 0) }, 0.18)
@@ -2316,10 +2479,15 @@ function Hako:Window(cfg)
 		BackgroundColor3 = ink.box, BorderSizePixel = 0, Position = UDim2.fromOffset(8, 42),
 		Size = UDim2.new(0, 138, 1, -50), Corner = 4, Parent = frame,
 	})
-	local tabList = mk("Frame", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Parent = side })
+	local tabList = mk("ScrollingFrame", {
+		BackgroundTransparency = 1, BorderSizePixel = 0, Size = UDim2.fromScale(1, 1),
+		CanvasSize = UDim2.fromScale(0, 0), AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		ScrollingDirection = Enum.ScrollingDirection.Y, ScrollBarThickness = 3,
+		ScrollBarImageColor3 = ink.accent, ScrollBarImageTransparency = 0.4, Parent = side,
+	})
 	local tabLayout = mk("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder })
 	tabLayout.Parent = tabList
-	local tabPad = mk("UIPadding", { PaddingTop = UDim.new(0, 6), PaddingLeft = UDim.new(0, 6) })
+	local tabPad = mk("UIPadding", { PaddingTop = UDim.new(0, 6), PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 6), PaddingBottom = UDim.new(0, 6) })
 	tabPad.Parent = tabList
 	local content = mk("Frame", {
 		BackgroundTransparency = 1, Position = UDim2.fromOffset(154, 42),
@@ -2766,33 +2934,120 @@ function Hako:SetWatermarkVisible(v)
 end
 
 function Hako:ListConfigs()
-	local out = {}
-	if listfiles and isfolder and isfolder(Hako.Folder) then
-		for _, f in ipairs(listfiles(Hako.Folder)) do
-			local name = f:match("([^/\\]+)%.json$")
-			if name then table.insert(out, name) end
+	local out, seen = {}, {}
+	local function scan(dir)
+		if listfiles and isfolder and isfolder(dir) then
+			for _, f in ipairs(listfiles(dir)) do
+				local name = f:match("([^/\\]+)%.json$")
+				if name and not seen[name] then
+					seen[name] = true
+					table.insert(out, name)
+				end
+			end
 		end
 	end
+	scan(Hako.Folder)
+	scan(Hako.Folder .. "/settings")
 	table.sort(out)
 	return out
 end
 
+local function applyObsidianConfig(decoded)
+	local applied = 0
+	for _, data in ipairs(decoded.objects) do
+		local idx, kind = data.idx, data.type
+		if type(idx) == "string" and type(kind) == "string" then
+			local el = (Hako.Toggles and Hako.Toggles[idx]) or (Hako.Options and Hako.Options[idx])
+			if not el then
+				for _, entry in ipairs(Hako._elements) do
+					if entry.obj and entry.obj.Flag == idx then el = entry.obj break end
+				end
+			end
+			if el then
+				local setValue = el.SetValue or el.Set
+				local ok = pcall(function()
+					if kind == "Toggle" then
+						setValue(el, data.value == true)
+					elseif kind == "Slider" then
+						setValue(el, tonumber(data.value))
+					elseif kind == "Dropdown" then
+						if data.multi and type(data.value) == "table" and not el.SetValue then
+							local arr = {}
+							for item, on in pairs(data.value) do
+								if on then table.insert(arr, item) end
+							end
+							el:Set(arr)
+						else
+							setValue(el, data.value)
+						end
+					elseif kind == "ColorPicker" then
+						if el.SetValueRGB then
+							el:SetValueRGB(Color3.fromHex(data.value), data.transparency)
+						else
+							el:Set(Color3.fromHex(data.value))
+							if data.transparency ~= nil then Hako.Flags[idx .. "Transparency"] = data.transparency end
+						end
+					elseif kind == "KeyPicker" then
+						setValue(el, { data.key, data.mode, data.modifiers })
+					elseif kind == "Input" then
+						if type(data.text) == "string" then setValue(el, data.text) end
+					end
+				end)
+				if ok then applied += 1 end
+			end
+		end
+	end
+	return applied > 0
+end
+
+function Hako:DeleteConfig(name)
+	if not delfile or not isfile then return false end
+	local path = cfgPath(name)
+	if not isfile(path) then return false end
+	local ok = pcall(delfile, path)
+	return ok
+end
+
 local function buildConfig(tab, side)
 	local g = tab:Group("Config", side)
-	local current = Hako._configName or "default"
-	g:Input("Name", { Flag = "__cfg_name", Default = current, Finished = true, Callback = function(v) if v ~= "" then current = v end end })
-	g:Button("Save", function() Hako:Save(current) Hako:Notify("saved " .. current) end)
-	local dd = g:Dropdown("Load", { Flag = "__cfg_load", Values = Hako:ListConfigs(), AllowNull = true })
-	g:Button("Load selected", function() if dd.Value then Hako:Load(dd.Value) end end)
-	g:Button("Refresh list", function() dd:SetValues(Hako:ListConfigs()) end)
+	local nameBox = g:Input("Config name", { Flag = "__cfg_name", Placeholder = "name", Finished = true })
+	local dd = g:Dropdown("Config list", { Flag = "__cfg_load", Values = Hako:ListConfigs(), AllowNull = true })
+	local function refresh(selectName)
+		dd:SetValues(Hako:ListConfigs())
+		if selectName then dd:Set(selectName) end
+	end
+	g:Button("Create config", function()
+		local name = nameBox.Value
+		if not name or name == "" then Hako:Notify("enter a config name") return end
+		if table.find(Hako:ListConfigs(), name) then Hako:Notify("config already exists: " .. name) return end
+		if Hako:Save(name) then
+			refresh(name)
+			Hako:Notify("created " .. name)
+		end
+	end)
+	g:Button("Load config", function()
+		if dd.Value then Hako:Load(dd.Value) Hako:Notify("loaded " .. dd.Value) end
+	end)
+	g:Button("Save config", function()
+		if dd.Value then Hako:Save(dd.Value) Hako:Notify("saved " .. dd.Value) end
+	end)
+	g:Button("Delete config", { Double = true, Callback = function()
+		local name = dd.Value
+		if name and Hako:DeleteConfig(name) then
+			refresh()
+			Hako:Notify("deleted " .. name)
+		end
+	end })
 	g:Button("Set as autoload", function()
-		local name = dd.Value or current
+		local name = dd.Value
+		if not name then return end
 		if writefile then
 			if makefolder and not (isfolder and isfolder(Hako.Folder)) then pcall(makefolder, Hako.Folder) end
 			pcall(writefile, Hako.Folder .. "/autoload.txt", name)
 		end
 		Hako:Notify("autoload: " .. name)
 	end)
+	g:Button("Refresh list", function() refresh() end)
 end
 
 function Win:ConfigTab(name)
@@ -2928,10 +3183,18 @@ function Hako:Save(name)
 end
 
 function Hako:Load(name)
-	if not readfile or not isfile(cfgPath(name)) then return false end
+	if not readfile or not isfile then return false end
+	local path = cfgPath(name)
+	if not isfile(path) then
+		local legacy = Hako.Folder .. "/settings/" .. name .. ".json"
+		if isfile(legacy) then path = legacy else return false end
+	end
 	Hako._configName = name
-	local ok, decoded = pcall(function() return Http:JSONDecode(readfile(cfgPath(name))) end)
+	local ok, decoded = pcall(function() return Http:JSONDecode(readfile(path)) end)
 	if not ok or type(decoded) ~= "table" then return false end
+	if type(decoded.objects) == "table" then
+		return applyObsidianConfig(decoded)
+	end
 	loadLayout()
 	if type(decoded.__buttons) == "table" then
 		layoutData.buttons = decoded.__buttons
@@ -3738,8 +4001,43 @@ local function facadeTab(tab)
 	function m:InsertConfigSection(_side)
 		local g = tab:Group("Configuration", "right", { Icon = "save" })
 		local nameBox = g:Input("Config name", { Flag = "__cfg_name", Placeholder = "name" })
-		g:Button("Save config", function() if nameBox.Value ~= "" then Hako:Save(nameBox.Value) end end)
-		g:Button("Load config", function() if nameBox.Value ~= "" then Hako:Load(nameBox.Value) end end)
+		local dd = g:Dropdown("Config list", { Flag = "__cfg_load", Values = Hako:ListConfigs(), AllowNull = true })
+		local function refresh(selectName)
+			dd:SetValues(Hako:ListConfigs())
+			if selectName then dd:Set(selectName) end
+		end
+		g:Button("Create config", function()
+			local name = nameBox.Value
+			if not name or name == "" then Hako:Notify("enter a config name") return end
+			if table.find(Hako:ListConfigs(), name) then Hako:Notify("config already exists: " .. name) return end
+			if Hako:Save(name) then
+				refresh(name)
+				Hako:Notify("created " .. name)
+			end
+		end)
+		g:Button("Load config", function()
+			if dd.Value then Hako:Load(dd.Value) Hako:Notify("loaded " .. dd.Value) end
+		end)
+		g:Button("Save config", function()
+			if dd.Value then Hako:Save(dd.Value) Hako:Notify("saved " .. dd.Value) end
+		end)
+		g:Button("Delete config", { Double = true, Callback = function()
+			local name = dd.Value
+			if name and Hako:DeleteConfig(name) then
+				refresh()
+				Hako:Notify("deleted " .. name)
+			end
+		end })
+		g:Button("Set as autoload", function()
+			local name = dd.Value
+			if not name then return end
+			if writefile then
+				if makefolder and not (isfolder and isfolder(Hako.Folder)) then pcall(makefolder, Hako.Folder) end
+				pcall(writefile, Hako.Folder .. "/autoload.txt", name)
+			end
+			Hako:Notify("autoload: " .. name)
+		end)
+		g:Button("Refresh list", function() refresh() end)
 	end
 	local groupMethods = {}
 	for _, name in ipairs({
@@ -4149,7 +4447,10 @@ end
 function Hako:LoadAutoloadConfig()
 	if not readfile or not isfile then return false end
 	local path = (Hako.Folder or "Hako") .. "/autoload.txt"
-	if not isfile(path) then return false end
+	if not isfile(path) then
+		path = (Hako.Folder or "Hako") .. "/settings/autoload.txt"
+		if not isfile(path) then return false end
+	end
 	local name = readfile(path):gsub("%s+$", "")
 	if name == "" then return false end
 	Hako:Load(name)

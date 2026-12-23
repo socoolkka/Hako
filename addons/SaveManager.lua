@@ -31,26 +31,51 @@ function SaveManager:BuildConfigSection(tab, _icon)
 	end
 	list = g:Dropdown("Config list", { Flag = "__cfg_list", Values = {}, AllowNull = true })
 	refresh()
-	g:Button("Save config", function()
+	g:Button("Create config", function()
 		local name = nameBox.Value
-		if name and name ~= "" then
-			withFolder(self, function(l) l:Save(name) end)
-			refresh()
+		if not name or name == "" then
+			lib:Notify("enter a config name")
+			return
 		end
+		if table.find(refresh(), name) then
+			lib:Notify("config already exists: " .. name)
+			return
+		end
+		withFolder(self, function(l) l:Save(name) end)
+		refresh()
+		list:Set(name)
+		lib:Notify("created " .. name)
 	end)
 	g:Button("Load config", function()
-		local name = list.Value or nameBox.Value
+		local name = list.Value
 		if name and name ~= "" then
 			withFolder(self, function(l) l:Load(name) end)
+			lib:Notify("loaded " .. name)
 		end
 	end)
+	g:Button("Save config", function()
+		local name = list.Value
+		if name and name ~= "" then
+			withFolder(self, function(l) l:Save(name) end)
+			lib:Notify("saved " .. name)
+		end
+	end)
+	g:Button("Delete config", { Double = true, Callback = function()
+		local name = list.Value
+		if name and name ~= "" then
+			withFolder(self, function(l) l:DeleteConfig(name) end)
+			refresh()
+			lib:Notify("deleted " .. name)
+		end
+	end })
 	g:Button("Set as autoload", function()
-		local name = list.Value or nameBox.Value
+		local name = list.Value
 		if name and name ~= "" and writefile then
 			pcall(function()
 				if makefolder and not isfolder(self.Folder) then makefolder(self.Folder) end
 				writefile(self.Folder .. "/autoload.txt", name)
 			end)
+			lib:Notify("autoload: " .. name)
 		end
 	end)
 	g:Button("Refresh list", function() refresh() end)
@@ -59,6 +84,7 @@ end
 function SaveManager:LoadAutoloadConfig()
 	if not readfile or not isfile then return end
 	local path = self.Folder .. "/autoload.txt"
+	if not isfile(path) then path = self.Folder .. "/settings/autoload.txt" end
 	local ok, name = pcall(function()
 		if isfile(path) then return readfile(path) end
 		return nil
