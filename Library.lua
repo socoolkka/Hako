@@ -2933,7 +2933,78 @@ function Hako:SetWatermarkVisible(v)
 	setUi("watermark", wm)
 end
 
+function Hako:MigrateObsidianConfigs()
+	if not (listfiles and readfile and writefile and isfile) then return 0 end
+	local dir = Hako.Folder .. "/settings"
+	if isfolder and not isfolder(dir) then return 0 end
+	local ok, files = pcall(listfiles, dir)
+	if not ok or type(files) ~= "table" then return 0 end
+	local migrated = 0
+	for _, path in ipairs(files) do
+		local name = path:match("([^/\\]+)%.json$")
+		if name and not isfile(cfgPath(name)) then
+			local ok2, raw = pcall(readfile, path)
+			local decoded
+			if ok2 and raw then
+				local ok3, d = pcall(function() return Http:JSONDecode(raw) end)
+				if ok3 and type(d) == "table" and type(d.objects) == "table" then decoded = d end
+			end
+			if decoded then
+				local out = {}
+				for _, data in ipairs(decoded.objects) do
+					local idx, kind = data.idx, data.type
+					if type(idx) == "string" then
+						if kind == "Toggle" then
+							out[idx] = data.value == true
+						elseif kind == "Slider" then
+							out[idx] = tonumber(data.value)
+						elseif kind == "Dropdown" then
+							if data.multi and type(data.value) == "table" then
+								local arr = {}
+								for item, on in pairs(data.value) do
+									if on then table.insert(arr, item) end
+								end
+								out[idx] = arr
+							else
+								out[idx] = data.value
+							end
+						elseif kind == "ColorPicker" and type(data.value) == "string" then
+							local okc, c = pcall(Color3.fromHex, data.value)
+							if okc then out[idx] = { math.floor(c.R * 255), math.floor(c.G * 255), math.floor(c.B * 255) } end
+							if data.transparency ~= nil then out[idx .. "Transparency"] = data.transparency end
+						elseif kind == "KeyPicker" and type(data.key) == "string" then
+							out[idx] = data.key
+						elseif kind == "Input" and type(data.text) == "string" then
+							out[idx] = data.text
+						end
+					end
+				end
+				local okw = pcall(function()
+					ensureDir(Hako.Folder)
+					writefile(cfgPath(name), Http:JSONEncode(out))
+				end)
+				if okw then
+					migrated += 1
+					if delfile then pcall(delfile, path) end
+				end
+			end
+		end
+	end
+	local oldAuto = dir .. "/autoload.txt"
+	if isfile(oldAuto) and not isfile(Hako.Folder .. "/autoload.txt") then
+		local oka, name = pcall(readfile, oldAuto)
+		if oka and type(name) == "string" and name ~= "" then
+			if pcall(writefile, Hako.Folder .. "/autoload.txt", name) and delfile then
+				pcall(delfile, oldAuto)
+			end
+		end
+	end
+	return migrated
+end
+
+
 function Hako:ListConfigs()
+	pcall(function() Hako:MigrateObsidianConfigs() end)
 	local out, seen = {}, {}
 	local function scan(dir)
 		if listfiles and isfolder and isfolder(dir) then
@@ -3194,7 +3265,13 @@ function Hako:Load(name)
 	local ok, decoded = pcall(function() return Http:JSONDecode(readfile(path)) end)
 	if not ok or type(decoded) ~= "table" then return false end
 	if type(decoded.objects) == "table" then
-		return applyObsidianConfig(decoded)
+		local applied = applyObsidianConfig(decoded)
+		if applied and not isfile(cfgPath(name)) then
+			if Hako:Save(name) and delfile then
+				pcall(delfile, Hako.Folder .. "/settings/" .. name .. ".json")
+			end
+		end
+		return applied
 	end
 	loadLayout()
 	if type(decoded.__buttons) == "table" then
