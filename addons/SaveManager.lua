@@ -29,8 +29,6 @@ function SaveManager:BuildConfigSection(tab, _icon)
 		if list then list:SetValues(names) end
 		return names
 	end
-	list = g:Dropdown("Config list", { Flag = "__cfg_list", Values = {}, AllowNull = true })
-	refresh()
 	g:Button("Create config", function()
 		local name = nameBox.Value
 		if not name or name == "" then
@@ -46,6 +44,8 @@ function SaveManager:BuildConfigSection(tab, _icon)
 		list:Set(name)
 		lib:Notify("created " .. name)
 	end)
+	list = g:Dropdown("Config list", { Flag = "__cfg_list", Values = {}, AllowNull = true })
+	refresh()
 	g:Button("Load config", function()
 		local name = list.Value
 		if name and name ~= "" then
@@ -82,16 +82,20 @@ function SaveManager:BuildConfigSection(tab, _icon)
 end
 
 function SaveManager:LoadAutoloadConfig()
-	if not readfile or not isfile then return end
+	if not readfile or not isfile then return false end
 	local path = self.Folder .. "/autoload.txt"
 	if not isfile(path) then path = self.Folder .. "/settings/autoload.txt" end
 	local ok, name = pcall(function()
 		if isfile(path) then return readfile(path) end
 		return nil
 	end)
-	if ok and name and name ~= "" then
-		withFolder(self, function(l) l:Load(name) end)
+	if ok and type(name) == "string" then
+		name = name:gsub("^%s+", ""):gsub("%s+$", "")
+		if name ~= "" then
+			return withFolder(self, function(l) return l:Load(name) end) == true
+		end
 	end
+	return false
 end
 
 return SaveManager

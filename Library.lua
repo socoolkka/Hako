@@ -3011,7 +3011,7 @@ end
 local function buildConfig(tab, side)
 	local g = tab:Group("Config", side)
 	local nameBox = g:Input("Config name", { Flag = "__cfg_name", Placeholder = "name", Finished = true })
-	local dd = g:Dropdown("Config list", { Flag = "__cfg_load", Values = Hako:ListConfigs(), AllowNull = true })
+	local dd
 	local function refresh(selectName)
 		dd:SetValues(Hako:ListConfigs())
 		if selectName then dd:Set(selectName) end
@@ -3025,6 +3025,7 @@ local function buildConfig(tab, side)
 			Hako:Notify("created " .. name)
 		end
 	end)
+	dd = g:Dropdown("Config list", { Flag = "__cfg_load", Values = Hako:ListConfigs(), AllowNull = true })
 	g:Button("Load config", function()
 		if dd.Value then Hako:Load(dd.Value) Hako:Notify("loaded " .. dd.Value) end
 	end)
@@ -4001,7 +4002,7 @@ local function facadeTab(tab)
 	function m:InsertConfigSection(_side)
 		local g = tab:Group("Configuration", "right", { Icon = "save" })
 		local nameBox = g:Input("Config name", { Flag = "__cfg_name", Placeholder = "name" })
-		local dd = g:Dropdown("Config list", { Flag = "__cfg_load", Values = Hako:ListConfigs(), AllowNull = true })
+		local dd
 		local function refresh(selectName)
 			dd:SetValues(Hako:ListConfigs())
 			if selectName then dd:Set(selectName) end
@@ -4015,6 +4016,7 @@ local function facadeTab(tab)
 				Hako:Notify("created " .. name)
 			end
 		end)
+		dd = g:Dropdown("Config list", { Flag = "__cfg_load", Values = Hako:ListConfigs(), AllowNull = true })
 		g:Button("Load config", function()
 			if dd.Value then Hako:Load(dd.Value) Hako:Notify("loaded " .. dd.Value) end
 		end)
