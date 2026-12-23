@@ -927,7 +927,7 @@ function Group:Dropdown(text, cfg)
 		end
 		return cfg.Icons and cfg.Icons[name] or nil
 	end
-	obj.Value = cfg.Default or (multi and {} or optName(obj.Options[1]))
+	obj.Value = cfg.Default or (multi and {} or (cfg.AllowNull and nil or optName(obj.Options[1])))
 	local row = rowBase(self.holder, 44)
 	local t = label(row, text, 20) t.Position = UDim2.fromOffset(6, 1)
 	local btn = mk("TextButton", {
@@ -958,7 +958,7 @@ function Group:Dropdown(text, cfg)
 			btnIcon.Visible = false
 			btnText.Position = UDim2.new(0, 6, 0, 0)
 		else
-			btnText.Text = tostring(obj.Value or "...")
+			btnText.Text = tostring(obj.Value or (cfg.AllowNull and "None" or "..."))
 			local icon = obj.Value and iconFor(obj.Value)
 			if icon then
 				btnIcon.Image = icon
@@ -971,6 +971,7 @@ function Group:Dropdown(text, cfg)
 		end
 	end
 	function obj:Set(v, silent)
+		if cfg.AllowNull and not multi and v == "None" then v = nil end
 		obj.Value = v show()
 		if not silent then fire(obj, obj.Value) else Hako.Flags[obj.Flag] = obj.Value end
 	end
@@ -1439,6 +1440,7 @@ attach.color = function(row, parent, name, cfg)
 	cfg = cfg or {}
 	cfg.Flag = cfg.Flag or name
 	local obj = makeColor(cfg)
+	table.insert(Hako._elements, { name = name, obj = obj, group = {} })
 	local box = attachBox(row, parent)
 	parent._acount += 1
 	local sw = obj._makeSwatch(box, UDim2.fromOffset(0, 0), UDim2.fromOffset(34, 16))
@@ -1581,6 +1583,7 @@ attach.key = function(row, parent, name, cfg)
 	cfg = cfg or {}
 	cfg.Flag = cfg.Flag or name
 	local obj = makeKey(cfg, parent.Value ~= nil and parent or nil)
+	table.insert(Hako._elements, { name = name, obj = obj, group = {} })
 	local box = attachBox(row, parent)
 	parent._acount += 1
 	local btn = obj._makeBtn(box, UDim2.fromOffset(0, 0), UDim2.fromOffset(0, 18))
@@ -2953,7 +2956,7 @@ function Hako:MigrateObsidianConfigs()
 				local out = {}
 				for _, data in ipairs(decoded.objects) do
 					local idx, kind = data.idx, data.type
-					if type(idx) == "string" then
+					if type(idx) == "string" and idx:sub(1, 2) ~= "__" then
 						if kind == "Toggle" then
 							out[idx] = data.value == true
 						elseif kind == "Slider" then
@@ -2990,6 +2993,7 @@ function Hako:MigrateObsidianConfigs()
 			end
 		end
 	end
+	if delfile and isfile(cfgPath("None")) then pcall(delfile, cfgPath("None")) end
 	local oldAuto = dir .. "/autoload.txt"
 	if isfile(oldAuto) and not isfile(Hako.Folder .. "/autoload.txt") then
 		local oka, name = pcall(readfile, oldAuto)
@@ -3313,6 +3317,7 @@ function Hako:Load(name, fireCallbacks)
 	end
 	local appliedFlags = {}
 	for flag, v in pairs(decoded) do
+		if flag:sub(1, 2) == "__" then continue end
 		if flag:sub(-8) == "Gradient" and type(v) == "table" and (v.Stops or v.From) then
 			local gset = Hako._grad[flag:sub(1, #flag - 8)]
 			if gset then
@@ -3334,8 +3339,8 @@ function Hako:Load(name, fireCallbacks)
 	if fireCallbacks then
 		for _, entry in ipairs(Hako._elements) do
 			local obj = entry.obj
-			if obj and obj.Flag and appliedFlags[obj.Flag] and obj.Callback and not obj.GetState then
-				task.spawn(obj.Callback, obj.Value)
+			if obj and obj.Flag and appliedFlags[obj.Flag] and type(obj.Set) == "function" and not obj.GetState then
+				pcall(function() obj:Set(obj.Value) end)
 			end
 		end
 	end
