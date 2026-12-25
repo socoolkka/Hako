@@ -651,6 +651,8 @@ function Group:Slider(text, cfg)
 		show()
 	end)
 	function obj:Set(v, silent)
+		v = tonumber(v)
+		if not v then return end
 		obj.Value = math.clamp(v, min, max)
 		show()
 		if not silent then fire(obj, obj.Value) else Hako.Flags[obj.Flag] = obj.Value end
@@ -790,13 +792,20 @@ function Group:Input(text, cfg)
 		TextXAlignment = Enum.TextXAlignment.Left, ClearTextOnFocus = false, Parent = row,
 	})
 	function obj:Set(v, silent)
-		obj.Value = tostring(v) box.Text = obj.Value
+		local s = tostring(v)
+		if cfg.Numeric then s = s:gsub("[^%d%.%-]", "") end
+		if cfg.MaxLength and #s > cfg.MaxLength then s = s:sub(1, cfg.MaxLength) end
+		obj.Value = s
+		obj._silentSet = true
+		box.Text = s
+		obj._silentSet = false
 		if not silent then fire(obj, obj.Value) else Hako.Flags[obj.Flag] = obj.Value end
 	end
 	if cfg.Finished then
 		box.FocusLost:Connect(function(enter) if enter then obj:Set(box.Text) end end)
 	else
 		box:GetPropertyChangedSignal("Text"):Connect(function()
+			if obj._silentSet then return end
 			local s = box.Text
 			if cfg.Numeric then s = s:gsub("[^%d%.%-]", "") end
 			if cfg.MaxLength and #s > cfg.MaxLength then s = s:sub(1, cfg.MaxLength) end
@@ -1129,7 +1138,8 @@ local function makeColor(cfg)
 		if obj.Flag then Hako.Flags[obj.Flag .. "Gradient"] = obj.Gradient end
 	end
 	function obj:Set(v, silent)
-		if type(v) == "string" then return end
+		if type(v) == "table" and #v == 3 and type(v[1]) == "number" then v = Color3.fromRGB(v[1], v[2], v[3]) end
+		if typeof(v) ~= "Color3" then return end
 		obj.Value = v
 		if sw and sw.Parent then
 			sw.BackgroundColor3 = v
@@ -1457,19 +1467,27 @@ local function toKey(k)
 	if typeof(k) == "EnumItem" then return k end
 	if k == "MB1" then return Enum.UserInputType.MouseButton1 end
 	if k == "MB2" then return Enum.UserInputType.MouseButton2 end
-	return Enum.KeyCode[k] or Enum.KeyCode.Unknown
+	local ok, key = pcall(function() return Enum.KeyCode[k] end)
+	return ok and key or Enum.KeyCode.Unknown
 end
 
 local function makeKey(cfg, parentToggle)
 	local obj = { Flag = cfg.Flag, Callback = cfg.Callback, Mode = cfg.Mode or "Press", State = false }
 	obj.Value = toKey(cfg.Default or "Unknown")
 	local btn
-	local function syncFlags() if obj.Flag then Hako.Flags[obj.Flag] = keyName(obj.Value) end end
+	local function syncFlags() if obj.Flag then Hako.Flags[obj.Flag] = keyName(obj.Value) Hako.Flags[obj.Flag .. "Mode"] = obj.Mode end end
 	function obj:GetState()
 		if obj.Mode == "Always" then return true end
 		return obj.State
 	end
 	function obj:Set(v, silent)
+		if type(v) == "table" then
+			obj.Value = toKey(v[1])
+			if btn and btn.Parent then btn.Text = keyName(obj.Value) end
+			if type(v[2]) == "string" then obj.Mode = v[2] obj.State = false end
+			syncFlags()
+			return
+		end
 		obj.Value = toKey(v)
 		if btn and btn.Parent then btn.Text = keyName(obj.Value) end
 		syncFlags()
@@ -1558,7 +1576,10 @@ local function makeKey(cfg, parentToggle)
 	obj.ChangedCallback = cfg.ChangedCallback
 	reg(obj)
 	obj._cbs = obj._cbs or {}
-	if obj.Flag then Hako._set[obj.Flag] = function(v) obj:Set(v, true) end end
+	if obj.Flag then
+		Hako._set[obj.Flag] = function(v) obj:Set(v, true) end
+		Hako._set[obj.Flag .. "Mode"] = function(v) if type(v) == "string" then obj.Mode = v obj.State = false syncFlags() end end
+	end
 	syncFlags()
 	return obj
 end
@@ -2351,39 +2372,66 @@ end
 function Win:Notify(text, dur) Hako:Notify(text, dur) end
 
 function Hako:Dialog(cfg)
+	cfg = cfg or {}
+	if not gui then return end
 	closePopups()
+	local cam = workspace.CurrentCamera
+	local view = cam and cam.ViewportSize or Vector2.new(800, 600)
 	local back = mk("TextButton", {
-		BackgroundColor3 = Color3.fromRGB(0, 0, 0), BackgroundTransparency = 0.4, Text = "", AutoButtonColor = false,
-		Size = UDim2.fromScale(1, 1), ZIndex = 50, Parent = gui,
+		BackgroundColor3 = Color3.fromRGB(0, 0, 0), BackgroundTransparency = 1, Text = "", AutoButtonColor = false,
+		Position = UDim2.fromOffset(-gui.AbsolutePosition.X, -gui.AbsolutePosition.Y),
+		Size = UDim2.fromOffset(view.X, view.Y), ZIndex = 50, Parent = gui,
 	})
-	local box = mk("Frame", {
-		BackgroundColor3 = ink.box, BorderSizePixel = 0, Stroke = ink.line, Corner = 5,
-		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(300, 0), AutomaticSize = Enum.AutomaticSize.Y, ZIndex = 51, Parent = back,
+	local box = mk("CanvasGroup", {
+		BackgroundColor3 = ink.box, BorderSizePixel = 0, Stroke = ink.line, Corner = 6,
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 14),
+		Size = UDim2.fromOffset(math.min(440, view.X - 32), 0), AutomaticSize = Enum.AutomaticSize.Y,
+		GroupTransparency = 1, ZIndex = 51, Parent = back,
 	})
-	mk("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }).Parent = box
-	mk("UIPadding", { PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12), PaddingTop = UDim.new(0, 10), PaddingBottom = UDim.new(0, 10) }).Parent = box
-	local t = label(box, cfg.Title or "", 20, ink.text) t.TextSize = 14
-	local c = mk("TextLabel", {
-		BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
-		Font = Enum.Font.Code, Text = cfg.Text or cfg.Content or "", TextColor3 = ink.dim, TextSize = 12,
-		TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, Parent = box,
+	local boxScale = Instance.new("UIScale")
+	boxScale.Scale = 0.95
+	boxScale.Parent = box
+	mk("UIListLayout", { Padding = UDim.new(0, 10), SortOrder = Enum.SortOrder.LayoutOrder }).Parent = box
+	mk("UIPadding", { PaddingLeft = UDim.new(0, 18), PaddingRight = UDim.new(0, 18), PaddingTop = UDim.new(0, 16), PaddingBottom = UDim.new(0, 16) }).Parent = box
+	local aline = mk("Frame", { BackgroundColor3 = Color3.fromRGB(255, 255, 255), BorderSizePixel = 0, Corner = 2, Size = UDim2.new(1, 0, 0, 3), LayoutOrder = 1, Parent = box })
+	accentGradient(aline)
+	mk("TextLabel", {
+		BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 24), LayoutOrder = 2,
+		Font = Enum.Font.Code, Text = cfg.Title or "", TextColor3 = ink.text, TextSize = 17,
+		TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Parent = box,
 	})
-	local row = mk("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 26), Parent = box })
-	mk("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder, HorizontalAlignment = Enum.HorizontalAlignment.Right }).Parent = row
-	for _, b in ipairs(cfg.Buttons or { { Text = "OK" } }) do
-		local btn = mk("TextButton", {
-			BackgroundColor3 = ink.row, BorderSizePixel = 0, Corner = 3, Size = UDim2.new(0, 0, 0, 26), AutomaticSize = Enum.AutomaticSize.X,
-			Font = Enum.Font.Code, Text = b.Text, TextColor3 = ink.text, TextSize = 12, Parent = row,
-		})
-		new("UIPadding", { PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12) }).Parent = btn
-		btn.MouseButton1Click:Connect(function()
-			back:Destroy()
-			if b.Callback then b.Callback() end
-		end)
+	mk("TextLabel", {
+		BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = 3,
+		Font = Enum.Font.Code, Text = cfg.Text or cfg.Content or "", TextColor3 = ink.dim, TextSize = 14,
+		LineHeight = 1.35, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, Parent = box,
+	})
+	local row = mk("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 38), LayoutOrder = 4, Parent = box })
+	mk("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder, HorizontalAlignment = Enum.HorizontalAlignment.Right }).Parent = row
+	local closing = false
+	local function close(cb)
+		if closing then return end
+		closing = true
+		tw(back, { BackgroundTransparency = 1 }, 0.16)
+		tw(box, { GroupTransparency = 1, Position = UDim2.new(0.5, 0, 0.5, 8) }, 0.16)
+		tw(boxScale, { Scale = 0.96 }, 0.16)
+		task.delay(0.17, function() if back.Parent then back:Destroy() end end)
+		if cb then cb() end
 	end
+	for i, b in ipairs(cfg.Buttons or { { Text = "OK" } }) do
+		local primary = i == 1
+		local btn = mk("TextButton", {
+			BackgroundColor3 = primary and ink.accent or ink.row, BorderSizePixel = 0, Corner = 4,
+			Size = UDim2.new(0, 0, 0, 38), AutomaticSize = Enum.AutomaticSize.X,
+			Font = Enum.Font.Code, Text = b.Text, TextColor3 = primary and Color3.fromRGB(255, 255, 255) or ink.text,
+			TextSize = 14, LayoutOrder = i, Parent = row,
+		})
+		new("UIPadding", { PaddingLeft = UDim.new(0, 20), PaddingRight = UDim.new(0, 20) }).Parent = btn
+		btn.MouseButton1Click:Connect(function() close(b.Callback) end)
+	end
+	tw(back, { BackgroundTransparency = 0.45 }, 0.2)
+	tw(box, { GroupTransparency = 0, Position = UDim2.fromScale(0.5, 0.5) }, 0.24)
+	TS:Create(boxScale, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
 end
-
 function Hako:Window(cfg)
 	cfg = cfg or {}
 	if cfg.Folder then Hako.Folder = cfg.Folder end
@@ -2977,6 +3025,7 @@ function Hako:MigrateObsidianConfigs()
 							if data.transparency ~= nil then out[idx .. "Transparency"] = data.transparency end
 						elseif kind == "KeyPicker" and type(data.key) == "string" then
 							out[idx] = data.key
+							if type(data.mode) == "string" then out[idx .. "Mode"] = data.mode end
 						elseif kind == "Input" and type(data.text) == "string" then
 							out[idx] = data.text
 						end
@@ -3059,8 +3108,8 @@ local function applyObsidianConfig(decoded)
 						if el.SetValueRGB then
 							el:SetValueRGB(Color3.fromHex(data.value), data.transparency)
 						else
+							if data.transparency ~= nil then el.Transparency = data.transparency Hako.Flags[idx .. "Transparency"] = data.transparency end
 							el:Set(Color3.fromHex(data.value))
-							if data.transparency ~= nil then Hako.Flags[idx .. "Transparency"] = data.transparency end
 						end
 					elseif kind == "KeyPicker" then
 						setValue(el, { data.key, data.mode, data.modifiers })
@@ -3319,28 +3368,36 @@ function Hako:Load(name, fireCallbacks)
 	for flag, v in pairs(decoded) do
 		if flag:sub(1, 2) == "__" then continue end
 		if flag:sub(-8) == "Gradient" and type(v) == "table" and (v.Stops or v.From) then
-			local gset = Hako._grad[flag:sub(1, #flag - 8)]
+			local base = flag:sub(1, #flag - 8)
+			local gset = Hako._grad[base]
 			if gset then
-				if v.Stops then
-					local ss = {}
-					for _, st in ipairs(v.Stops) do table.insert(ss, { Offset = st[1], Color = Color3.fromRGB(st[2], st[3], st[4]) }) end
-					gset({ Stops = ss, Rotation = v.Rotation or 0, From = ss[1].Color, To = ss[#ss].Color })
-				else
-					gset({ From = Color3.fromRGB(v.From[1], v.From[2], v.From[3]), To = Color3.fromRGB(v.To[1], v.To[2], v.To[3]), Rotation = v.Rotation or 0 })
-				end
+				local okg = pcall(function()
+					if v.Stops and #v.Stops > 0 then
+						local ss = {}
+						for _, st in ipairs(v.Stops) do table.insert(ss, { Offset = st[1], Color = Color3.fromRGB(st[2], st[3], st[4]) }) end
+						gset({ Stops = ss, Rotation = v.Rotation or 0, From = ss[1].Color, To = ss[#ss].Color })
+					elseif v.From and v.To then
+						gset({ From = Color3.fromRGB(v.From[1], v.From[2], v.From[3]), To = Color3.fromRGB(v.To[1], v.To[2], v.To[3]), Rotation = v.Rotation or 0 })
+					end
+				end)
+				if okg then appliedFlags[base] = true end
 			end
 		end
 		local set = Hako._set[flag]
 		if set then
-			if type(v) == "table" and #v == 3 and type(v[1]) == "number" and Hako.Flags[flag] and typeof(Hako.Flags[flag]) == "Color3" then set(Color3.fromRGB(v[1], v[2], v[3])) else set(v) end
-			appliedFlags[flag] = true
+			local okSet = pcall(function()
+				if type(v) == "table" and #v == 3 and type(v[1]) == "number" and Hako.Flags[flag] and typeof(Hako.Flags[flag]) == "Color3" then set(Color3.fromRGB(v[1], v[2], v[3])) else set(v) end
+			end)
+			if okSet then appliedFlags[flag] = true end
 		end
 	end
 	if fireCallbacks then
 		for _, entry in ipairs(Hako._elements) do
 			local obj = entry.obj
 			if obj and obj.Flag and appliedFlags[obj.Flag] and type(obj.Set) == "function" and not obj.GetState then
-				pcall(function() obj:Set(obj.Value) end)
+				pcall(function()
+					if obj.Gradient and obj.SetGradient then obj:SetGradient(obj.Gradient) else obj:Set(obj.Value) end
+				end)
 			end
 		end
 	end
