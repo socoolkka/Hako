@@ -3168,7 +3168,7 @@ local function buildConfig(tab, side)
 	end)
 	dd = g:Dropdown("Config list", { Flag = "__cfg_load", Values = Hako:ListConfigs(), AllowNull = true })
 	g:Button("Load config", function()
-		if dd.Value then Hako:Load(dd.Value, true) Hako:Notify("loaded " .. dd.Value) end
+		if dd.Value then if Hako:Load(dd.Value, true) then Hako:Notify("loaded " .. dd.Value) else Hako:Notify("load failed: " .. dd.Value) end end
 	end)
 	g:Button("Save config", function()
 		if dd.Value then Hako:Save(dd.Value) Hako:Notify("saved " .. dd.Value) end
@@ -4203,7 +4203,7 @@ local function facadeTab(tab)
 		end)
 		dd = g:Dropdown("Config list", { Flag = "__cfg_load", Values = Hako:ListConfigs(), AllowNull = true })
 		g:Button("Load config", function()
-			if dd.Value then Hako:Load(dd.Value, true) Hako:Notify("loaded " .. dd.Value) end
+			if dd.Value then if Hako:Load(dd.Value, true) then Hako:Notify("loaded " .. dd.Value) else Hako:Notify("load failed: " .. dd.Value) end end
 		end)
 		g:Button("Save config", function()
 			if dd.Value then Hako:Save(dd.Value) Hako:Notify("saved " .. dd.Value) end
