@@ -84,7 +84,6 @@ end
 function SaveManager:LoadAutoloadConfig()
 	if not readfile or not isfile then return false end
 	local path = self.Folder .. "/autoload.txt"
-	if not isfile(path) then path = self.Folder .. "/settings/autoload.txt" end
 	local ok, name = pcall(function()
 		if isfile(path) then return readfile(path) end
 		return nil
