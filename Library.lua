@@ -3054,7 +3054,12 @@ function Hako:MigrateObsidianConfigs()
 			end
 		end
 	end
-	if delfile and isfile(cfgPath("None")) then pcall(delfile, cfgPath("None")) end
+	if delfile then
+		if isfile(cfgPath("None")) then pcall(delfile, cfgPath("None")) end
+		if isfile(dir .. "/None.json") then pcall(delfile, dir .. "/None.json") end
+		if isfile(cfgPath("none")) then pcall(delfile, cfgPath("none")) end
+		if isfile(dir .. "/none.json") then pcall(delfile, dir .. "/none.json") end
+	end
 	local oldAuto = dir .. "/autoload.txt"
 	if isfile(oldAuto) and not isfile(Hako.Folder .. "/autoload.txt") then
 		local oka, name = pcall(readfile, oldAuto)
@@ -3293,7 +3298,7 @@ function Win:UITab(name)
 end
 
 function Hako:Save(name)
-	if not writefile then return false end
+	if not writefile or type(name) ~= "string" or name == "" or name:lower() == "none" then return false end
 	Hako._configName = name
 	local out = {}
 	local function rgb(c) return { math.floor(c.R * 255), math.floor(c.G * 255), math.floor(c.B * 255) } end
