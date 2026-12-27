@@ -2400,10 +2400,22 @@ function Hako:Dialog(cfg)
 		Font = Enum.Font.Code, Text = cfg.Title or "", TextColor3 = ink.text, TextSize = 17,
 		TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Parent = box,
 	})
+	local bodyText = cfg.Text or cfg.Content or ""
+	local bodyH = 20
+	pcall(function()
+		bodyH = game:GetService("TextService"):GetTextSize(bodyText, 14 * Hako.TextScale, Hako.Font, Vector2.new(math.min(440, view.X - 32) - 44, 100000)).Y * 1.35 + 4
+	end)
+	local maxBodyH = math.max(60, view.Y - 190)
+	local scroll = mk("ScrollingFrame", {
+		BackgroundTransparency = 1, BorderSizePixel = 0, LayoutOrder = 3,
+		Size = UDim2.new(1, 0, 0, math.min(bodyH, maxBodyH)), CanvasSize = UDim2.fromOffset(0, bodyH),
+		ScrollBarThickness = bodyH > maxBodyH and 3 or 0, ScrollingDirection = Enum.ScrollingDirection.Y, Parent = box,
+	})
 	mk("TextLabel", {
-		BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = 3,
-		Font = Enum.Font.Code, Text = cfg.Text or cfg.Content or "", TextColor3 = ink.dim, TextSize = 14,
-		LineHeight = 1.35, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, Parent = box,
+		BackgroundTransparency = 1, Size = UDim2.new(1, -8, 0, bodyH),
+		Font = Enum.Font.Code, Text = bodyText, TextColor3 = ink.dim, TextSize = 14,
+		LineHeight = 1.35, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Top, Parent = scroll,
 	})
 	local row = mk("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 38), LayoutOrder = 4, Parent = box })
 	mk("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder, HorizontalAlignment = Enum.HorizontalAlignment.Right }).Parent = row
@@ -3134,7 +3146,7 @@ end
 
 local function buildConfig(tab, side)
 	local g = tab:Group("Config", side)
-	local nameBox = g:Input("Config name", { Flag = "__cfg_name", Placeholder = "name", Finished = true })
+	local nameBox = g:Input("Config name", { Flag = "__cfg_name", Placeholder = "name" })
 	local dd
 	local function refresh(selectName)
 		dd:SetValues(Hako:ListConfigs())
@@ -3295,6 +3307,14 @@ function Hako:Save(name)
 		elseif type(v) == "table" and v.From and typeof(v.From) == "Color3" then out[flag] = { From = rgb(v.From), To = rgb(v.To), Rotation = v.Rotation }
 		else out[flag] = v end
 	end
+	for _, entry in ipairs(Hako._elements) do
+		local obj = entry.obj
+		if obj and obj.Flag and obj.Flag:sub(1, 2) ~= "__" then
+			if obj.Value == nil and out[obj.Flag] == nil then out[obj.Flag] = { __nil = true } end
+			if obj.SetGradient and obj.Gradient == nil and out[obj.Flag .. "Gradient"] == nil then out[obj.Flag .. "Gradient"] = { __nil = true } end
+			if obj.SetGradient and obj.Transparency == nil and out[obj.Flag .. "Transparency"] == nil then out[obj.Flag .. "Transparency"] = { __nil = true } end
+		end
+	end
 	loadLayout()
 	out.__buttons = layoutData.buttons
 	out.__panels = layoutData.panels
@@ -3367,6 +3387,17 @@ function Hako:Load(name, fireCallbacks)
 	local appliedFlags = {}
 	for flag, v in pairs(decoded) do
 		if flag:sub(1, 2) == "__" then continue end
+		if type(v) == "table" and v.__nil then
+			if flag:sub(-8) == "Gradient" then
+				local base = flag:sub(1, #flag - 8)
+				local gset = Hako._grad[base]
+				if gset and pcall(gset, nil) then appliedFlags[base] = true end
+			else
+				local set = Hako._set[flag]
+				if set and pcall(set, nil) then appliedFlags[flag] = true end
+			end
+			continue
+		end
 		if flag:sub(-8) == "Gradient" and type(v) == "table" and (v.Stops or v.From) then
 			local base = flag:sub(1, #flag - 8)
 			local gset = Hako._grad[base]
@@ -4404,13 +4435,13 @@ function Hako:ToggleUI()
 end
 local configLoad = Hako.Load
 function Hako:LoadConfiguration()
-	configLoad(Hako, "default")
+	configLoad(Hako, "default", true)
 end
 function Hako:LoadAutoloadConfig()
-	configLoad(Hako, "default")
+	configLoad(Hako, "default", true)
 end
 function Hako:LoadAutoLoadConfig()
-	configLoad(Hako, "default")
+	configLoad(Hako, "default", true)
 end
 function Hako:SetFolder(folder) Hako.Folder = folder end
 function Hako:SetTheme(name)
@@ -4602,10 +4633,9 @@ function Hako:LoadAutoloadConfig()
 		path = (Hako.Folder or "Hako") .. "/settings/autoload.txt"
 		if not isfile(path) then return false end
 	end
-	local name = readfile(path):gsub("%s+$", "")
+	local name = readfile(path):gsub("^%s+", ""):gsub("%s+$", "")
 	if name == "" then return false end
-	Hako:Load(name)
-	return true
+	return Hako:Load(name, true) == true
 end
 
 return Hako

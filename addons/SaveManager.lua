@@ -92,7 +92,7 @@ function SaveManager:LoadAutoloadConfig()
 	if ok and type(name) == "string" then
 		name = name:gsub("^%s+", ""):gsub("%s+$", "")
 		if name ~= "" then
-			return withFolder(self, function(l) return l:Load(name) end) == true
+			return withFolder(self, function(l) return l:Load(name, true) end) == true
 		end
 	end
 	return false
