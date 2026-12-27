@@ -544,7 +544,7 @@ function Hako:Notify(text, dur)
 		BackgroundColor3 = ink.box, BorderSizePixel = 0, Stroke = ink.line, Corner = 4,
 		Size = UDim2.fromScale(1, 1), Parent = n,
 	})
-	local nbar = mk("Frame", { BackgroundColor3 = Color3.fromRGB(255, 255, 255), BorderSizePixel = 0, Size = UDim2.fromOffset(3, 30), Parent = inner })
+	local nbar = mk("Frame", { BackgroundColor3 = Color3.fromRGB(255, 255, 255), BorderSizePixel = 0, Corner = 2, Position = UDim2.fromOffset(3, 5), Size = UDim2.fromOffset(3, 20), Parent = inner })
 	accentGradient(nbar)
 	local l = label(inner, text, 30)
 	l.Position = UDim2.fromOffset(10, 0)
@@ -2956,7 +2956,7 @@ function Hako:Watermark(cfg)
 		Size = UDim2.fromOffset(10, 24), AutomaticSize = Enum.AutomaticSize.X,
 		Font = Enum.Font.Code, Text = "", AutoButtonColor = false, ZIndex = 40, Parent = gui,
 	})
-	local bar = mk("Frame", { BackgroundColor3 = Color3.fromRGB(255, 255, 255), BorderSizePixel = 0, Size = UDim2.fromOffset(3, 24), Parent = holder })
+	local bar = mk("Frame", { BackgroundColor3 = Color3.fromRGB(255, 255, 255), BorderSizePixel = 0, Corner = 2, Position = UDim2.fromOffset(3, 4), Size = UDim2.fromOffset(3, 16), Parent = holder })
 	accentGradient(bar)
 	local text = label(holder, "", 24)
 	text.Position = UDim2.fromOffset(10, 0)
