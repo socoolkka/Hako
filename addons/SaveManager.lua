@@ -39,43 +39,50 @@ function SaveManager:BuildConfigSection(tab, _icon)
 			lib:Notify("config already exists: " .. name)
 			return
 		end
-		withFolder(self, function(l) l:Save(name) end)
-		refresh()
-		list:Set(name)
-		lib:Notify("created " .. name)
+		if withFolder(self, function(l) return l:Save(name) end) then
+			refresh()
+			list:Set(name)
+			lib:Notify("created " .. name)
+		else
+			lib:Notify("create failed: " .. name)
+		end
 	end)
 	list = g:Dropdown("Config list", { Flag = "__cfg_list", Values = {}, AllowNull = true })
+	if lib._registerConfigUI then lib:_registerConfigUI(list, nameBox, self.Folder, refresh) end
 	refresh()
 	g:Button("Load config", function()
 		local name = list.Value
 		if name and name ~= "" then
-			withFolder(self, function(l) l:Load(name, true) end)
-			lib:Notify("loaded " .. name)
+			local ok = withFolder(self, function(l) return l:Load(name, true) end)
+			lib:Notify(ok and ("loaded " .. name) or ("load failed: " .. name))
 		end
 	end)
 	g:Button("Save config", function()
 		local name = list.Value
 		if name and name ~= "" then
-			withFolder(self, function(l) l:Save(name) end)
-			lib:Notify("saved " .. name)
+			local ok = withFolder(self, function(l) return l:Save(name) end)
+			lib:Notify(ok and ("saved " .. name) or ("save failed: " .. name))
 		end
 	end)
 	g:Button("Delete config", { Double = true, Callback = function()
 		local name = list.Value
 		if name and name ~= "" then
-			withFolder(self, function(l) l:DeleteConfig(name) end)
+			local ok = withFolder(self, function(l) return l:DeleteConfig(name) end)
 			refresh()
-			lib:Notify("deleted " .. name)
+			lib:Notify(ok and ("deleted " .. name) or ("delete failed: " .. name))
 		end
 	end })
 	g:Button("Set as autoload", function()
 		local name = list.Value
-		if name and name ~= "" and writefile then
-			pcall(function()
-				if makefolder and not isfolder(self.Folder) then makefolder(self.Folder) end
-				writefile(self.Folder .. "/autoload.txt", name)
-			end)
-			lib:Notify("autoload: " .. name)
+		if name and name ~= "" then
+			local ok = false
+			if writefile then
+				ok = pcall(function()
+					if makefolder and not isfolder(self.Folder) then makefolder(self.Folder) end
+					writefile(self.Folder .. "/autoload.txt", name)
+				end)
+			end
+			lib:Notify(ok and ("autoload: " .. name) or ("autoload failed: " .. name))
 		end
 	end)
 	g:Button("Refresh list", function() refresh() end)

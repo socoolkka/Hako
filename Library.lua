@@ -838,7 +838,7 @@ local layoutData = { buttons = {}, panels = {}, notify = nil, ui = {} }
 local layoutLoaded = false
 
 local function readConfig(name)
-	if not readfile then return nil end
+	if not readfile or type(name) ~= "string" then return nil end
 	local ok, raw = pcall(readfile, cfgPath(name))
 	if not ok or not raw then return nil end
 	local ok2, decoded = pcall(function() return Http:JSONDecode(raw) end)
@@ -988,7 +988,7 @@ function Group:Dropdown(text, cfg)
 		obj.Options = list
 		local names = {}
 		for _, entry in ipairs(list) do table.insert(names, optName(entry)) end
-		if not multi and obj.Value ~= nil and not table.find(names, obj.Value) then obj:Set(names[1], true) end
+		if not multi and obj.Value ~= nil and not table.find(names, obj.Value) then obj:Set(cfg.AllowNull and nil or names[1], true) end
 		if multi then
 			local keep = {}
 			for _, v in ipairs(obj.Value) do if table.find(names, v) then table.insert(keep, v) end end
@@ -1825,7 +1825,7 @@ function Group:Grid(text, cfg)
 		PaddingTop = UDim.new(0, 6), PaddingLeft = UDim.new(0, 6),
 		PaddingRight = UDim.new(0, 6), PaddingBottom = UDim.new(0, 6),
 	}).Parent = scroll
-	local obj = { Value = cfg.Multi and (cfg.Default or {}) or cfg.Default, Multi = cfg.Multi }
+	local obj = { Flag = cfg.Flag or text, Value = cfg.Multi and (cfg.Default or {}) or cfg.Default, Multi = cfg.Multi, Callback = cfg.Callback }
 	local tiles = {}
 	local function isSelected(v)
 		if cfg.Multi then
@@ -1880,11 +1880,13 @@ function Group:Grid(text, cfg)
 					for i, x in ipairs(obj.Value) do if x == value then found = i end end
 					if found then table.remove(obj.Value, found) else table.insert(obj.Value, value) end
 					paint()
+					Hako.Flags[obj.Flag] = obj.Value
 					if cfg.Callback then cfg.Callback(obj.Value, item) end
 					if obj._cb then obj._cb(obj.Value, item) end
 				else
 					obj.Value = value
 					paint()
+					Hako.Flags[obj.Flag] = obj.Value
 					if cfg.Callback then cfg.Callback(value, item) end
 					if obj._cb then obj._cb(value, item) end
 				end
@@ -1923,11 +1925,19 @@ function Group:Grid(text, cfg)
 		build(obj.Items or {})
 		if search and search.Text ~= "" then obj:Filter(search.Text) end
 	end
-	function obj:Set(value)
+	function obj:Set(value, silent)
+		if cfg.Multi and value == nil then value = {} end
 		obj.Value = value
 		paint()
+		Hako.Flags[obj.Flag] = value
+		if not silent then
+			if cfg.Callback then cfg.Callback(value) end
+			if obj._cb then obj._cb(value) end
+		end
 	end
 	function obj:OnChanged(fn) obj._cb = fn end
+	Hako.Flags[obj.Flag] = obj.Value
+	Hako._set[obj.Flag] = function(v) obj:Set(v, true) end
 	if search then
 		search:GetPropertyChangedSignal("Text"):Connect(function() obj:Filter(search.Text) end)
 	end
@@ -1939,7 +1949,7 @@ function Group:Segmented(text, cfg)
 	cfg = cfg or {}
 	local row = rowBase(self.holder, 30)
 	local values = cfg.Values or {}
-	local obj = { Value = cfg.Default or values[1] }
+	local obj = { Flag = cfg.Flag or text, Value = cfg.Default or values[1], Callback = cfg.Callback }
 	local btns = {}
 	local function paint()
 		for _, b in ipairs(btns) do
@@ -1960,15 +1970,23 @@ function Group:Segmented(text, cfg)
 		btn.MouseButton1Click:Connect(function()
 			obj.Value = v
 			paint()
+			Hako.Flags[obj.Flag] = v
 			if cfg.Callback then cfg.Callback(v) end
 			if obj._cb then obj._cb(v) end
 		end)
 	end
-	function obj:Set(v)
+	function obj:Set(v, silent)
 		obj.Value = v
 		paint()
+		Hako.Flags[obj.Flag] = v
+		if not silent then
+			if cfg.Callback then cfg.Callback(v) end
+			if obj._cb then obj._cb(v) end
+		end
 	end
 	function obj:OnChanged(fn) obj._cb = fn end
+	Hako.Flags[obj.Flag] = obj.Value
+	Hako._set[obj.Flag] = function(v) obj:Set(v, true) end
 	paint()
 	return note(self, text, obj, row)
 end
@@ -3018,6 +3036,35 @@ function Hako:ListConfigs()
 	return out
 end
 
+
+Hako._configUIs = Hako._configUIs or {}
+function Hako:_registerConfigUI(dd, nameBox, folder, refreshFn)
+	table.insert(Hako._configUIs, { dd = dd, nameBox = nameBox, folder = folder, refresh = refreshFn })
+end
+
+function Hako:DeleteConfig(name)
+	if type(name) ~= "string" or name == "" or name:lower() == "none" then return false end
+	if not delfile or not isfile or not isfile(cfgPath(name)) then return false end
+	local ok = pcall(delfile, cfgPath(name))
+	if not ok or isfile(cfgPath(name)) then return false end
+	local autoPath = Hako.Folder .. "/autoload.txt"
+	if readfile and isfile(autoPath) then
+		local okAuto, auto = pcall(readfile, autoPath)
+		if okAuto and type(auto) == "string" and auto:gsub("^%s+", ""):gsub("%s+$", "") == name then
+			pcall(delfile, autoPath)
+		end
+	end
+	if Hako._configName == name then Hako._configName = nil end
+	for _, ui in ipairs(Hako._configUIs or {}) do
+		if ui.folder == nil or ui.folder == Hako.Folder then
+			if ui.refresh then pcall(ui.refresh)
+			elseif ui.dd then pcall(function() ui.dd:SetValues(Hako:ListConfigs()) end) end
+			if ui.nameBox and ui.nameBox.Value == name then pcall(function() ui.nameBox:Set("", true) end) end
+		end
+	end
+	return true
+end
+
 local function buildConfig(tab, side)
 	local g = tab:Group("Config", side)
 	local nameBox = g:Input("Config name", { Flag = "__cfg_name", Placeholder = "name" })
@@ -3033,30 +3080,37 @@ local function buildConfig(tab, side)
 		if Hako:Save(name) then
 			refresh(name)
 			Hako:Notify("created " .. name)
+		else
+			Hako:Notify("create failed: " .. name)
 		end
 	end)
 	dd = g:Dropdown("Config list", { Flag = "__cfg_load", Values = Hako:ListConfigs(), AllowNull = true })
+	Hako:_registerConfigUI(dd, nameBox, Hako.Folder)
 	g:Button("Load config", function()
 		if dd.Value then if Hako:Load(dd.Value, true) then Hako:Notify("loaded " .. dd.Value) else Hako:Notify("load failed: " .. dd.Value) end end
 	end)
 	g:Button("Save config", function()
-		if dd.Value then Hako:Save(dd.Value) Hako:Notify("saved " .. dd.Value) end
+		if dd.Value then if Hako:Save(dd.Value) then Hako:Notify("saved " .. dd.Value) else Hako:Notify("save failed: " .. dd.Value) end end
 	end)
 	g:Button("Delete config", { Double = true, Callback = function()
 		local name = dd.Value
 		if name and Hako:DeleteConfig(name) then
 			refresh()
 			Hako:Notify("deleted " .. name)
+		elseif name then
+			refresh()
+			Hako:Notify("delete failed: " .. name)
 		end
 	end })
 	g:Button("Set as autoload", function()
 		local name = dd.Value
 		if not name then return end
+		local ok = false
 		if writefile then
 			if makefolder and not (isfolder and isfolder(Hako.Folder)) then pcall(makefolder, Hako.Folder) end
-			pcall(writefile, Hako.Folder .. "/autoload.txt", name)
+			ok = pcall(writefile, Hako.Folder .. "/autoload.txt", name)
 		end
-		Hako:Notify("autoload: " .. name)
+		Hako:Notify(ok and ("autoload: " .. name) or ("autoload failed: " .. name))
 	end)
 	g:Button("Refresh list", function() refresh() end)
 end
@@ -3168,7 +3222,6 @@ end
 
 function Hako:Save(name)
 	if not writefile or type(name) ~= "string" or name == "" or name:lower() == "none" then return false end
-	Hako._configName = name
 	local out = {}
 	local function rgb(c) return { math.floor(c.R * 255), math.floor(c.G * 255), math.floor(c.B * 255) } end
 	for flag, v in pairs(Hako.Flags) do
@@ -3198,6 +3251,7 @@ function Hako:Save(name)
 		ensureDir(Hako.Folder)
 		writefile(cfgPath(name), Http:JSONEncode(out))
 	end)
+	if ok then Hako._configName = name end
 	return ok
 end
 
@@ -3205,10 +3259,10 @@ function Hako:Load(name, fireCallbacks)
 	if not readfile or not isfile then return false end
 	local path = cfgPath(name)
 	if not isfile(path) then return false end
-	Hako._configName = name
 	local ok, decoded = pcall(function() return Http:JSONDecode(readfile(path)) end)
 	if not ok or type(decoded) ~= "table" then return false end
 	if type(decoded.objects) == "table" then return false end
+	Hako._configName = name
 	loadLayout()
 	if type(decoded.__buttons) == "table" then
 		layoutData.buttons = decoded.__buttons
@@ -3288,10 +3342,14 @@ function Hako:Load(name, fireCallbacks)
 	if fireCallbacks then
 		for _, entry in ipairs(Hako._elements) do
 			local obj = entry.obj
-			if obj and obj.Flag and appliedFlags[obj.Flag] and type(obj.Set) == "function" and not obj.GetState then
-				pcall(function()
-					if obj.Gradient and obj.SetGradient then obj:SetGradient(obj.Gradient) else obj:Set(obj.Value) end
-				end)
+			if obj and obj.Flag and appliedFlags[obj.Flag] and type(obj.Set) == "function" then
+				if obj.GetState then
+					if obj.ChangedCallback then task.spawn(obj.ChangedCallback, obj.Value) end
+				else
+					pcall(function()
+						if obj.Gradient and obj.SetGradient then obj:SetGradient(obj.Gradient) else obj:Set(obj.Value) end
+					end)
+				end
 			end
 		end
 	end
@@ -4057,30 +4115,37 @@ local function facadeTab(tab)
 			if Hako:Save(name) then
 				refresh(name)
 				Hako:Notify("created " .. name)
+			else
+				Hako:Notify("create failed: " .. name)
 			end
 		end)
 		dd = g:Dropdown("Config list", { Flag = "__cfg_load", Values = Hako:ListConfigs(), AllowNull = true })
+	Hako:_registerConfigUI(dd, nameBox, Hako.Folder)
 		g:Button("Load config", function()
 			if dd.Value then if Hako:Load(dd.Value, true) then Hako:Notify("loaded " .. dd.Value) else Hako:Notify("load failed: " .. dd.Value) end end
 		end)
 		g:Button("Save config", function()
-			if dd.Value then Hako:Save(dd.Value) Hako:Notify("saved " .. dd.Value) end
+			if dd.Value then if Hako:Save(dd.Value) then Hako:Notify("saved " .. dd.Value) else Hako:Notify("save failed: " .. dd.Value) end end
 		end)
 		g:Button("Delete config", { Double = true, Callback = function()
 			local name = dd.Value
 			if name and Hako:DeleteConfig(name) then
 				refresh()
 				Hako:Notify("deleted " .. name)
+			elseif name then
+				refresh()
+				Hako:Notify("delete failed: " .. name)
 			end
 		end })
 		g:Button("Set as autoload", function()
 			local name = dd.Value
 			if not name then return end
+			local ok = false
 			if writefile then
 				if makefolder and not (isfolder and isfolder(Hako.Folder)) then pcall(makefolder, Hako.Folder) end
-				pcall(writefile, Hako.Folder .. "/autoload.txt", name)
+				ok = pcall(writefile, Hako.Folder .. "/autoload.txt", name)
 			end
-			Hako:Notify("autoload: " .. name)
+			Hako:Notify(ok and ("autoload: " .. name) or ("autoload failed: " .. name))
 		end)
 		g:Button("Refresh list", function() refresh() end)
 	end
@@ -4232,11 +4297,11 @@ local function facadeWindow(win, cfg)
 			function c:Register(_, _) end
 			function c:Save() Hako:Save(name) end
 			function c:Load() Hako:Load(name) end
-			function c:Delete() end
+			function c:Delete() return Hako:DeleteConfig(name) end
 			return c
 		end,
 		AllConfigs = function() return Hako:ListConfigs() end,
-		DeleteConfig = function(_, _) end,
+		DeleteConfig = function(_, name) return Hako:DeleteConfig(name) end,
 	}
 	return w
 end
