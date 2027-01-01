@@ -3,7 +3,7 @@ local TS = game:GetService("TweenService")
 local Http = game:GetService("HttpService")
 local plr = game:GetService("Players").LocalPlayer
 
-local Hako = { Flags = {}, Unloaded = false, _set = {}, _wins = {}, _refresh = {}, _grad = {}, _elements = {} }
+local Hako = { Flags = {}, Unloaded = false, _set = {}, _wins = {}, _refresh = {}, _grad = {}, _elements = {}, _configExclude = {} }
 Hako.Folder = "Hako"
 Hako.ThemesFolder = nil
 Hako.NotifyAnchor = Vector2.new(1, 0)
@@ -534,6 +534,7 @@ function Hako:Notify(text, dur)
 		dur = text.Time or text.Duration or dur
 		text = tt .. (text.Text or text.Description or text.Content or "")
 	end
+	if not gui then return end
 	local holder = gui:FindFirstChild("notes")
 	if not holder then return end
 	local n = mk("CanvasGroup", {
@@ -714,7 +715,10 @@ function Group:Button(text, cfg)
 end
 
 function Group:Divider()
-	mk("Frame", { BackgroundColor3 = ink.line, BorderSizePixel = 0, Size = UDim2.new(1, 0, 0, 1), LayoutOrder = #self.holder:GetChildren(), Parent = self.holder })
+	local frame = mk("Frame", { BackgroundColor3 = ink.line, BorderSizePixel = 0, Size = UDim2.new(1, 0, 0, 1), LayoutOrder = #self.holder:GetChildren(), Parent = self.holder })
+	local obj = { _row = frame }
+	function obj:SetVisible(v) frame.Visible = v and true or false end
+	return obj
 end
 
 function Group:Depbox()
@@ -820,6 +824,11 @@ function Group:Input(text, cfg)
 	return note(self, text, reg(obj), row)
 end
 local function cfgPath(name) return Hako.Folder .. "/" .. name .. ".json" end
+local function trimName(name)
+	if type(name) ~= "string" then return nil end
+	return name:gsub("^%s+", ""):gsub("%s+$", "")
+end
+local function badConfigName(name) return name:find("[/\\]") ~= nil end
 local function themesDir() return Hako.ThemesFolder or (Hako.Folder .. "/themes") end
 local function themePath(name) return themesDir() .. "/" .. name .. ".json" end
 local function ensureDir(path)
@@ -1465,8 +1474,8 @@ end
 
 local function toKey(k)
 	if typeof(k) == "EnumItem" then return k end
-	if k == "MB1" then return Enum.UserInputType.MouseButton1 end
-	if k == "MB2" then return Enum.UserInputType.MouseButton2 end
+	if k == "MB1" or k == "MouseButton1" then return Enum.UserInputType.MouseButton1 end
+	if k == "MB2" or k == "MouseButton2" then return Enum.UserInputType.MouseButton2 end
 	local ok, key = pcall(function() return Enum.KeyCode[k] end)
 	return ok and key or Enum.KeyCode.Unknown
 end
@@ -1520,6 +1529,7 @@ local function makeKey(cfg, parentToggle)
 	end
 	UIS.InputBegan:Connect(function(input, gpe)
 		if obj._listening then return end
+		if btn and not btn.Parent then return end
 		if typeof(obj.Value) == "EnumItem" and obj.Value.EnumType == Enum.KeyCode then
 			if input.KeyCode == obj.Value and not gpe then press() end
 		elseif input.UserInputType == obj.Value and not gpe then
@@ -1527,6 +1537,7 @@ local function makeKey(cfg, parentToggle)
 		end
 	end)
 	UIS.InputEnded:Connect(function(input)
+		if btn and not btn.Parent then return end
 		if typeof(obj.Value) == "EnumItem" and obj.Value.EnumType == Enum.KeyCode then
 			if input.KeyCode == obj.Value then release() end
 		elseif input.UserInputType == obj.Value then release() end
@@ -2464,6 +2475,7 @@ function Hako:Dialog(cfg)
 end
 function Hako:Window(cfg)
 	cfg = cfg or {}
+	Hako.Unloaded = false
 	if cfg.Folder then Hako.Folder = cfg.Folder end
 	if cfg.ThemesFolder then Hako.ThemesFolder = cfg.ThemesFolder end
 	if cfg.NotifyAnchor then Hako.NotifyAnchor = cfg.NotifyAnchor end
@@ -2668,7 +2680,7 @@ function Hako:Window(cfg)
 	find.MouseButton1Click:Connect(function() Hako:Search() end)
 	close.MouseButton1Click:Connect(function() win:Toggle() end)
 	UIS.InputBegan:Connect(function(input, gpe)
-		if not gpe and input.KeyCode == win.key then win:Toggle() end
+		if frame.Parent and not gpe and input.KeyCode == win.key then win:Toggle() end
 	end)
 	if UIS.TouchEnabled then
 		local mbText = cfg.ButtonText or cfg.Title or "Hako"
@@ -3043,7 +3055,8 @@ function Hako:_registerConfigUI(dd, nameBox, folder, refreshFn)
 end
 
 function Hako:DeleteConfig(name)
-	if type(name) ~= "string" or name == "" or name:lower() == "none" then return false end
+	name = trimName(name)
+	if not name or name == "" or name:lower() == "none" or badConfigName(name) then return false end
 	if not delfile or not isfile or not isfile(cfgPath(name)) then return false end
 	local ok = pcall(delfile, cfgPath(name))
 	if not ok or isfile(cfgPath(name)) then return false end
@@ -3074,8 +3087,9 @@ local function buildConfig(tab, side)
 		if selectName then dd:Set(selectName) end
 	end
 	g:Button("Create config", function()
-		local name = nameBox.Value
+		local name = trimName(nameBox.Value)
 		if not name or name == "" then Hako:Notify("enter a config name") return end
+		if badConfigName(name) then Hako:Notify("invalid config name: " .. name) return end
 		if table.find(Hako:ListConfigs(), name) then Hako:Notify("config already exists: " .. name) return end
 		if Hako:Save(name) then
 			refresh(name)
@@ -3087,7 +3101,10 @@ local function buildConfig(tab, side)
 	dd = g:Dropdown("Config list", { Flag = "__cfg_load", Values = Hako:ListConfigs(), AllowNull = true })
 	Hako:_registerConfigUI(dd, nameBox, Hako.Folder)
 	g:Button("Load config", function()
-		if dd.Value then if Hako:Load(dd.Value, true) then Hako:Notify("loaded " .. dd.Value) else Hako:Notify("load failed: " .. dd.Value) end end
+		if dd.Value then
+			local ok, reason = Hako:Load(dd.Value, true)
+			Hako:Notify(ok and ("loaded " .. dd.Value) or ("load failed: " .. dd.Value .. (reason and (" (" .. reason .. ")") or "")))
+		end
 	end)
 	g:Button("Save config", function()
 		if dd.Value then if Hako:Save(dd.Value) then Hako:Notify("saved " .. dd.Value) else Hako:Notify("save failed: " .. dd.Value) end end
@@ -3220,8 +3237,28 @@ function Win:UITab(name)
 	return tab
 end
 
+local function configExcluded(flag)
+	if type(flag) ~= "string" then return false end
+	if Hako._configExclude[flag] then return true end
+	for _, suffix in ipairs({ "Gradient", "Transparency", "Mode" }) do
+		if flag:sub(-#suffix) == suffix and Hako._configExclude[flag:sub(1, #flag - #suffix)] then return true end
+	end
+	return false
+end
+
+function Hako:SetConfigLoadExclude(flag, excluded)
+	if type(flag) ~= "string" or flag == "" then return end
+	if excluded == false then Hako._configExclude[flag] = nil else Hako._configExclude[flag] = true end
+end
+
 function Hako:Save(name)
-	if not writefile or type(name) ~= "string" or name == "" or name:lower() == "none" then return false end
+	name = trimName(name)
+	if not name or name == "" or name:lower() == "none" then return false, "invalid name" end
+	if badConfigName(name) then
+		Hako:Notify("invalid config name: " .. name)
+		return false, "invalid name"
+	end
+	if not writefile then return false end
 	local out = {}
 	local function rgb(c) return { math.floor(c.R * 255), math.floor(c.G * 255), math.floor(c.B * 255) } end
 	for flag, v in pairs(Hako.Flags) do
@@ -3256,13 +3293,22 @@ function Hako:Save(name)
 end
 
 function Hako:Load(name, fireCallbacks)
-	if not readfile or not isfile then return false end
+	name = trimName(name)
+	if not name or name == "" or name:lower() == "none" or badConfigName(name) then return false, "invalid name" end
+	if not readfile or not isfile then return false, "file access unavailable" end
 	local path = cfgPath(name)
-	if not isfile(path) then return false end
+	if not isfile(path) then return false, "file not found" end
 	local ok, decoded = pcall(function() return Http:JSONDecode(readfile(path)) end)
-	if not ok or type(decoded) ~= "table" then return false end
-	if type(decoded.objects) == "table" then return false end
-	Hako._configName = name
+	if not ok or type(decoded) ~= "table" then return false, "corrupt file" end
+	if type(decoded.objects) == "table" then return false, "old format" end
+	local entries, matchable = 0, 0
+	for flag in pairs(decoded) do
+		if type(flag) == "string" and flag:sub(1, 2) ~= "__" and not configExcluded(flag) then
+			entries += 1
+			if Hako._set[flag] or (flag:sub(-8) == "Gradient" and Hako._grad[flag:sub(1, #flag - 8)]) then matchable += 1 end
+		end
+	end
+	if entries > 0 and matchable == 0 then return false, "nothing applied" end
 	loadLayout()
 	if type(decoded.__buttons) == "table" then
 		layoutData.buttons = decoded.__buttons
@@ -3303,7 +3349,7 @@ function Hako:Load(name, fireCallbacks)
 	end
 	local appliedFlags = {}
 	for flag, v in pairs(decoded) do
-		if flag:sub(1, 2) == "__" then continue end
+		if type(flag) ~= "string" or flag:sub(1, 2) == "__" or configExcluded(flag) then continue end
 		if type(v) == "table" and v.__nil then
 			if flag:sub(-8) == "Gradient" then
 				local base = flag:sub(1, #flag - 8)
@@ -3339,10 +3385,14 @@ function Hako:Load(name, fireCallbacks)
 			if okSet then appliedFlags[flag] = true end
 		end
 	end
-	if fireCallbacks then
+	local applied = 0
+	for _ in pairs(appliedFlags) do applied += 1 end
+	if entries > 0 and applied == 0 then return false, "nothing applied" end
+	Hako._configName = name
+	if fireCallbacks ~= false then
 		for _, entry in ipairs(Hako._elements) do
 			local obj = entry.obj
-			if obj and obj.Flag and appliedFlags[obj.Flag] and type(obj.Set) == "function" then
+			if obj and obj.Flag and appliedFlags[obj.Flag] and not configExcluded(obj.Flag) and type(obj.Set) == "function" then
 				if obj.GetState then
 					if obj.ChangedCallback then task.spawn(obj.ChangedCallback, obj.Value) end
 				else
@@ -3353,13 +3403,36 @@ function Hako:Load(name, fireCallbacks)
 			end
 		end
 	end
-	return true
+	return true, applied
 end
 
 function Hako:Unload()
 	Hako.Unloaded = true
 	closePopups()
+	searchBack = nil
+	watermarkObj = nil
+	table.clear(accentGrads)
+	Hako:SetCursor(nil)
 	if gui then gui:Destroy() gui = nil end
+	Hako._elements = {}
+	Hako._wins = {}
+	Hako._set = {}
+	Hako._grad = {}
+	Hako._refresh = {}
+	Hako._configUIs = {}
+	Hako._buttons = {}
+	Hako._panels = {}
+	Hako.Toggles = {}
+	Hako.Options = {}
+	local flagKeys = {}
+	for k in pairs(Hako.Flags) do table.insert(flagKeys, k) end
+	for _, k in ipairs(flagKeys) do Hako.Flags[k] = nil end
+	Hako._configName = "default"
+	Hako.NotifyAnchor = Vector2.new(1, 0)
+	Hako.NotifyOffset = Vector2.new(-10, 10)
+	Hako.NotifyFrom = "Right"
+	layoutData = { buttons = {}, panels = {}, notify = nil, ui = {} }
+	layoutLoaded = false
 end
 
 Hako.Toggles = {}
@@ -3388,10 +3461,13 @@ Hako.Scheme = setmetatable({}, {
 })
 
 local unloadCbs = {}
+local unloadCleanups = {}
 function Hako:OnUnload(fn) table.insert(unloadCbs, fn) end
 local origUnload = Hako.Unload
 function Hako:Unload()
 	for _, fn in ipairs(unloadCbs) do pcall(fn) end
+	unloadCbs = {}
+	for _, fn in ipairs(unloadCleanups) do pcall(fn) end
 	origUnload(Hako)
 end
 
@@ -3418,11 +3494,12 @@ function Hako:AddDraggableLabel(text)
 end
 
 local function wrapElement(obj, kind, extra)
-	if not obj.SetValue then
-		function obj:SetValue(v, silent) obj:Set(v, silent) end
+	local origSet = obj.Set
+	if not obj.SetValue and origSet then
+		function obj:SetValue(v, silent) origSet(obj, v, silent) end
 	end
-	if kind == "color" and not obj.SetValueRGB then
-		function obj:SetValueRGB(c) obj:Set(c) end
+	if kind == "color" and not obj.SetValueRGB and origSet then
+		function obj:SetValueRGB(c) origSet(obj, c) end
 	end
 	if kind == "key" then
 		obj.Modifiers = obj.Modifiers or {}
@@ -3738,6 +3815,7 @@ function Hako:Notify(a, dur, ...)
 end
 
 local flagObjs = {}
+table.insert(unloadCleanups, function() table.clear(flagObjs) end)
 local rawFlags = Hako.Flags
 Hako.Flags = setmetatable({}, {
 	__index = function(_, k)
@@ -3857,12 +3935,12 @@ facadeGroup = function(group)
 		wrapElement(d, "dropdown")
 		d.CurrentOption = multi and d.Value or { d.Value }
 		d:OnChanged(function(v) d.CurrentOption = multi and v or { v } end)
-		function d:Set(v)
+		function d:Set(v, silent)
 			if type(v) == "table" and not multi then v = v[1] end
-			d:SetValue(v)
+			d:SetValue(v, silent)
 		end
 		function d:Refresh(values) d:SetValues(values) end
-		function d:Select(v) d:SetValue(v) end
+		function d:Select(v) d:Set(v) end
 		return reg(flag, d)
 	end
 	m.AddDropdown = function(self, a, b)
@@ -3910,7 +3988,7 @@ facadeGroup = function(group)
 			Callback = cfg.Callback and function(v) cfg.Callback(v, c and c.Transparency) end or nil,
 		})
 		wrapElement(c, "color")
-		function c:Set(v) c:SetValue(v) end
+		function c:Set(v, silent) c:SetValue(v, silent) end
 		return reg(flag, c)
 	end
 	m.AddColorpicker = m.CreateColorPicker
@@ -3993,7 +4071,7 @@ facadeGroup = function(group)
 		return m.CreateKeybind(self, { Name = text, Default = key, Callback = fn })
 	end
 	function m:NewDropdown(text, _info, options, fn)
-		local d = m.CreateDropdown(self, { Name = text, Options = options, Callback = function(v) if fn then fn(v[1]) end end })
+		local d = m.CreateDropdown(self, { Name = text, Options = options, Callback = function(v) if fn then fn(type(v) == "table" and v[1] or v) end end })
 		return d
 	end
 	function m:NewColorPicker(text, _info, default, fn)
@@ -4014,7 +4092,7 @@ facadeGroup = function(group)
 	end
 	function m:addDropdown(text, options, fn)
 		if type(text) == "table" then return m.CreateDropdown(self, text) end
-		return m.CreateDropdown(self, { Name = text, Options = options, Callback = function(v) if fn then fn(v[1]) end end })
+		return m.CreateDropdown(self, { Name = text, Options = options, Callback = function(v) if fn then fn(type(v) == "table" and v[1] or v) end end })
 	end
 	function m:addColorPicker(text, default, fn)
 		if type(text) == "table" then return m.CreateColorPicker(self, text) end
@@ -4109,8 +4187,9 @@ local function facadeTab(tab)
 			if selectName then dd:Set(selectName) end
 		end
 		g:Button("Create config", function()
-			local name = nameBox.Value
+			local name = trimName(nameBox.Value)
 			if not name or name == "" then Hako:Notify("enter a config name") return end
+			if badConfigName(name) then Hako:Notify("invalid config name: " .. name) return end
 			if table.find(Hako:ListConfigs(), name) then Hako:Notify("config already exists: " .. name) return end
 			if Hako:Save(name) then
 				refresh(name)
@@ -4122,7 +4201,10 @@ local function facadeTab(tab)
 		dd = g:Dropdown("Config list", { Flag = "__cfg_load", Values = Hako:ListConfigs(), AllowNull = true })
 	Hako:_registerConfigUI(dd, nameBox, Hako.Folder)
 		g:Button("Load config", function()
-			if dd.Value then if Hako:Load(dd.Value, true) then Hako:Notify("loaded " .. dd.Value) else Hako:Notify("load failed: " .. dd.Value) end end
+			if dd.Value then
+				local ok, reason = Hako:Load(dd.Value, true)
+				Hako:Notify(ok and ("loaded " .. dd.Value) or ("load failed: " .. dd.Value .. (reason and (" (" .. reason .. ")") or "")))
+			end
 		end)
 		g:Button("Save config", function()
 			if dd.Value then if Hako:Save(dd.Value) then Hako:Notify("saved " .. dd.Value) else Hako:Notify("save failed: " .. dd.Value) end end
@@ -4295,8 +4377,8 @@ local function facadeWindow(win, cfg)
 		CreateConfig = function(_, name)
 			local c = { Name = name }
 			function c:Register(_, _) end
-			function c:Save() Hako:Save(name) end
-			function c:Load() Hako:Load(name) end
+			function c:Save() return Hako:Save(name) end
+			function c:Load() return Hako:Load(name, true) end
 			function c:Delete() return Hako:DeleteConfig(name) end
 			return c
 		end,
@@ -4393,13 +4475,15 @@ function Hako:Popup(cfg)
 end
 
 local drWindow
+table.insert(unloadCleanups, function() drWindow = nil end)
 function Hako:Load(title, _theme)
-	if #Hako._wins > 0 and isfile and isfile(cfgPath(title)) then
-		return configLoad(Hako, title, _theme)
+	local name = trimName(title)
+	if #Hako._wins > 0 and name and isfile and isfile(cfgPath(name)) then
+		return configLoad(Hako, name, _theme)
 	end
-	if _theme == true then return false end
-	if #Hako._wins > 0 and drWindow == nil and title == "default" then
-		return configLoad(Hako, title)
+	if _theme == true then return configLoad(Hako, title, true) end
+	if #Hako._wins > 0 and drWindow == nil and name == "default" then
+		return configLoad(Hako, name)
 	end
 	local win = Hako:Window({ Title = title, Cursor = true })
 	drWindow = facadeWindow(win, {})
@@ -4415,7 +4499,7 @@ function Hako.newTab(name, icon)
 		return t:CreateToggle({ Name = text, CurrentValue = default, Callback = fn })
 	end
 	function dt.newDropdown(text, _desc, options, fn)
-		return t:CreateDropdown({ Name = text, Options = options, Callback = function(v) if fn then fn(v[1]) end end })
+		return t:CreateDropdown({ Name = text, Options = options, Callback = function(v) if fn then fn(type(v) == "table" and v[1] or v) end end })
 	end
 	function dt.newInput(text, _desc, fn)
 		return t:CreateInput({ Name = text, Callback = fn })
@@ -4559,9 +4643,13 @@ function Hako:LoadAutoloadConfig()
 	if not readfile or not isfile then return false end
 	local path = (Hako.Folder or "Hako") .. "/autoload.txt"
 	if not isfile(path) then return false end
-	local name = readfile(path):gsub("^%s+", ""):gsub("%s+$", "")
-	if name == "" then return false end
-	return Hako:Load(name, true) == true
+	local ok, raw = pcall(readfile, path)
+	if not ok or type(raw) ~= "string" then return false end
+	local name = trimName(raw)
+	if not name or name == "" then return false end
+	local loaded, reason = Hako:Load(name, true)
+	if not loaded then Hako:Notify("autoload failed: " .. name .. (reason and (" (" .. reason .. ")") or "")) end
+	return loaded == true
 end
 
 return Hako

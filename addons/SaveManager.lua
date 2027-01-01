@@ -12,9 +12,9 @@ local function withFolder(self, fn)
 	local lib = self.Library
 	local old = lib.Folder
 	lib.Folder = self.Folder
-	local ok, res = pcall(fn, lib)
+	local ok, res, res2 = pcall(fn, lib)
 	lib.Folder = old
-	if ok then return res end
+	if ok then return res, res2 end
 	return nil
 end
 
@@ -30,9 +30,13 @@ function SaveManager:BuildConfigSection(tab, _icon)
 		return names
 	end
 	g:Button("Create config", function()
-		local name = nameBox.Value
+		local name = type(nameBox.Value) == "string" and nameBox.Value:gsub("^%s+", ""):gsub("%s+$", "") or nil
 		if not name or name == "" then
 			lib:Notify("enter a config name")
+			return
+		end
+		if name:find("[/\\]") then
+			lib:Notify("invalid config name: " .. name)
 			return
 		end
 		if table.find(refresh(), name) then
@@ -53,8 +57,8 @@ function SaveManager:BuildConfigSection(tab, _icon)
 	g:Button("Load config", function()
 		local name = list.Value
 		if name and name ~= "" then
-			local ok = withFolder(self, function(l) return l:Load(name, true) end)
-			lib:Notify(ok and ("loaded " .. name) or ("load failed: " .. name))
+			local ok, reason = withFolder(self, function(l) return l:Load(name, true) end)
+			lib:Notify(ok and ("loaded " .. name) or ("load failed: " .. name .. (reason and (" (" .. reason .. ")") or "")))
 		end
 	end)
 	g:Button("Save config", function()
@@ -98,7 +102,15 @@ function SaveManager:LoadAutoloadConfig()
 	if ok and type(name) == "string" then
 		name = name:gsub("^%s+", ""):gsub("%s+$", "")
 		if name ~= "" then
-			return withFolder(self, function(l) return l:Load(name, true) end) == true
+			if name:find("[/\\]") then
+				if self.Library then self.Library:Notify("autoload failed: " .. name .. " (invalid name)") end
+				return false
+			end
+			local loaded, reason = withFolder(self, function(l) return l:Load(name, true) end)
+			if not loaded and self.Library then
+				self.Library:Notify("autoload failed: " .. name .. (reason and (" (" .. reason .. ")") or ""))
+			end
+			return loaded == true
 		end
 	end
 	return false
