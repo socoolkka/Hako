@@ -450,6 +450,10 @@ local function popup(anchor, w, h, side)
 		BackgroundColor3 = ink.box, BorderSizePixel = 0, Stroke = ink.line, Corner = 4,
 		Size = UDim2.fromOffset(w, h), ZIndex = 41, GroupTransparency = 1, Parent = popupBack,
 	})
+	local popScale = Instance.new("UIScale")
+	popScale.Scale = (Hako.DPIScale or 100) / 100
+	popScale.Parent = p
+	w, h = w * popScale.Scale, h * popScale.Scale
 	local function place()
 		local a, as = anchor.AbsolutePosition, anchor.AbsoluteSize
 		local vs = gui.AbsoluteSize
@@ -1030,7 +1034,7 @@ function Group:Dropdown(text, cfg)
 			for _, v in ipairs(obj.Options) do table.insert(opts, v) end
 		end
 		local h = math.min(#opts * 22 + 8 + (searchable and 26 or 0), 216)
-		local p = popup(btn, btn.AbsoluteSize.X, h)
+		local p = popup(btn, btn.AbsoluteSize.X / ((Hako.DPIScale or 100) / 100), h)
 		local top = 0
 		local search
 		if searchable then
@@ -3173,9 +3177,10 @@ local function buildAppearance(win, tab, side)
 		Hako:SetFont(v)
 		setUi("font", v)
 	end })
-	g:Slider("DPI scale", { Flag = "__ui_dpi", Min = 50, Max = 150, Step = 5, Default = ui.dpi or 100, Suffix = "%", Callback = function(v)
-		Hako:SetDPIScale(v)
-		setUi("dpi", v)
+	g:Dropdown("DPI scale", { Flag = "__ui_dpi", Values = { "50%", "75%", "100%", "125%", "150%", "200%" }, Default = (ui.dpi or 100) .. "%", Callback = function(v)
+		local n = tonumber(tostring(v):gsub("%%", "")) or 100
+		Hako:SetDPIScale(n)
+		setUi("dpi", n)
 	end })
 	g:Slider("Text size", { Flag = "__ui_text", Min = 0.8, Max = 1.4, Step = 0.05, Default = ui.textScale or 1, Callback = function(v)
 		Hako:SetTextScale(v)
