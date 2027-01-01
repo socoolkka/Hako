@@ -106,6 +106,7 @@ function SaveManager:LoadAutoloadConfig()
 				if self.Library then self.Library:Notify("autoload failed: " .. name .. " (invalid name)") end
 				return false
 			end
+			if not isfile(self.Folder .. "/" .. name .. ".json") then return false end
 			local loaded, reason = withFolder(self, function(l) return l:Load(name, true) end)
 			if not loaded and self.Library then
 				self.Library:Notify("autoload failed: " .. name .. (reason and (" (" .. reason .. ")") or ""))

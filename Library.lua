@@ -4647,6 +4647,7 @@ function Hako:LoadAutoloadConfig()
 	if not ok or type(raw) ~= "string" then return false end
 	local name = trimName(raw)
 	if not name or name == "" then return false end
+	if not isfile(cfgPath(name)) then return false end
 	local loaded, reason = Hako:Load(name, true)
 	if not loaded then Hako:Notify("autoload failed: " .. name .. (reason and (" (" .. reason .. ")") or "")) end
 	return loaded == true
