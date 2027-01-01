@@ -4395,8 +4395,9 @@ end
 local drWindow
 function Hako:Load(title, _theme)
 	if #Hako._wins > 0 and isfile and isfile(cfgPath(title)) then
-		return configLoad(Hako, title)
+		return configLoad(Hako, title, _theme)
 	end
+	if _theme == true then return false end
 	if #Hako._wins > 0 and drWindow == nil and title == "default" then
 		return configLoad(Hako, title)
 	end
