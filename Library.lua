@@ -177,6 +177,37 @@ function Hako:SetFont(font)
 	end
 end
 
+function Hako:SetFontFromUrl(url)
+	if not (writefile and isfile and getcustomasset) then
+		Hako:Notify("custom font not supported here")
+		return
+	end
+	task.spawn(function()
+		local name = tostring(url):match("([^/%?]+)%.[tToO][tTfF][fF]") or "customfont"
+		name = name:gsub("[^%w%-_]", "")
+		if name == "" then name = "customfont" end
+		local ext = tostring(url):match("%.([tToO][tTfF][fF])") or "ttf"
+		local file = "HakoFonts/" .. name .. "." .. ext:lower()
+		local ok, err = pcall(function()
+			if makefolder and not (isfolder and isfolder("HakoFonts")) then makefolder("HakoFonts") end
+			if not isfile(file) then
+				writefile(file, game:HttpGet(url))
+			end
+			local json = game:GetService("HttpService"):JSONEncode({
+				name = name,
+				faces = { { name = "Regular", weight = 400, style = "normal", assetId = getcustomasset(file) } },
+			})
+			writefile("HakoFonts/" .. name .. ".json", json)
+			Hako:SetFont(Font.new(getcustomasset("HakoFonts/" .. name .. ".json")))
+		end)
+		if ok then
+			Hako:Notify("font: " .. name)
+		else
+			Hako:Notify("font failed: " .. name)
+		end
+	end)
+end
+
 function Hako:SetTextScale(s)
 	Hako.TextScale = s
 	for i = #textBinds, 1, -1 do
@@ -937,7 +968,7 @@ end
 
 local function applyUi()
 	local ui = layoutData.ui or {}
-	if ui.fontId and ui.fontId ~= "" then Hako:SetFont(ui.fontId) elseif ui.font then Hako:SetFont(ui.font) end
+	if ui.fontId and ui.fontId:match("^https?://") then Hako:SetFontFromUrl(ui.fontId) elseif ui.fontId and ui.fontId ~= "" then Hako:SetFont(ui.fontId) elseif ui.font then Hako:SetFont(ui.font) end
 	if ui.textScale then Hako:SetTextScale(ui.textScale) end
 	if ui.cornerScale then Hako:SetCornerScale(ui.cornerScale) end
 	if ui.strokeScale then Hako:SetStrokeScale(ui.strokeScale) end
@@ -3225,10 +3256,16 @@ local function buildAppearance(win, tab, side)
 		Hako:SetFont(v)
 		setUi("font", v)
 	end })
-	g:Input("Custom font id", { Flag = "__ui_fontid", Default = ui.fontId or "", Placeholder = "rbxassetid or number", Callback = function(v)
+	g:Input("Custom font", { Flag = "__ui_fontid", Default = ui.fontId or "", Placeholder = "font url (.ttf) or asset id", Callback = function(v)
 		v = tostring(v or ""):gsub("^%s+", ""):gsub("%s+$", "")
 		setUi("fontId", v)
-		if v ~= "" then Hako:SetFont(v) else Hako:SetFont((layoutData.ui or {}).font or "Code") end
+		if v:match("^https?://") then
+			if v:match("%.[tToO][tTfF][fF]") then Hako:SetFontFromUrl(v) end
+		elseif v ~= "" then
+			Hako:SetFont(v)
+		else
+			Hako:SetFont((layoutData.ui or {}).font or "Code")
+		end
 	end })
 	g:Dropdown("DPI scale", { Flag = "__ui_dpi", Values = { "50%", "75%", "100%", "125%", "150%", "200%" }, Default = (ui.dpi or 100) .. "%", Callback = function(v)
 		local n = tonumber(tostring(v):gsub("%%", "")) or 100
