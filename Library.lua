@@ -98,7 +98,7 @@ local function mk(class, props)
 		end
 	end
 	if props and props.Font then
-		o.Font = Hako.Font
+		if Hako.FontFace then o.FontFace = Hako.FontFace else o.Font = Hako.Font end
 		if props.TextSize then o.TextSize = props.TextSize * Hako.TextScale end
 		table.insert(textBinds, { o = o, size = props.TextSize })
 	end
@@ -148,12 +148,32 @@ function Hako:SetGlow(v)
 end
 
 function Hako:SetFont(font)
-	if type(font) == "string" then font = Enum.Font[font] end
-	if not font then return end
-	Hako.Font = font
+	local face
+	if type(font) == "number" then
+		face = Font.new("rbxassetid://" .. font)
+	elseif type(font) == "string" and (font:match("^rbxasset") or font:match("^%d+$")) then
+		face = Font.new(font:match("^%d+$") and ("rbxassetid://" .. font) or font)
+	elseif type(font) == "userdata" and typeof(font) == "Font" then
+		face = font
+	elseif type(font) == "string" then
+		font = Enum.Font[font]
+		if not font then return end
+	elseif not font then
+		return
+	end
+	if face then
+		Hako.FontFace = face
+	else
+		Hako.FontFace = nil
+		Hako.Font = font
+	end
 	for i = #textBinds, 1, -1 do
 		local b = textBinds[i]
-		if b.o.Parent then b.o.Font = font else table.remove(textBinds, i) end
+		if b.o.Parent then
+			if Hako.FontFace then b.o.FontFace = Hako.FontFace else b.o.Font = Hako.Font end
+		else
+			table.remove(textBinds, i)
+		end
 	end
 end
 
@@ -917,7 +937,7 @@ end
 
 local function applyUi()
 	local ui = layoutData.ui or {}
-	if ui.font then Hako:SetFont(ui.font) end
+	if ui.fontId and ui.fontId ~= "" then Hako:SetFont(ui.fontId) elseif ui.font then Hako:SetFont(ui.font) end
 	if ui.textScale then Hako:SetTextScale(ui.textScale) end
 	if ui.cornerScale then Hako:SetCornerScale(ui.cornerScale) end
 	if ui.strokeScale then Hako:SetStrokeScale(ui.strokeScale) end
@@ -3204,6 +3224,11 @@ local function buildAppearance(win, tab, side)
 	g:Dropdown("Font", { Flag = "__ui_font", Values = fontNames, Searchable = true, Default = ui.font or "Code", Callback = function(v)
 		Hako:SetFont(v)
 		setUi("font", v)
+	end })
+	g:Input("Custom font id", { Flag = "__ui_fontid", Default = ui.fontId or "", Placeholder = "rbxassetid or number", Callback = function(v)
+		v = tostring(v or ""):gsub("^%s+", ""):gsub("%s+$", "")
+		setUi("fontId", v)
+		if v ~= "" then Hako:SetFont(v) else Hako:SetFont((layoutData.ui or {}).font or "Code") end
 	end })
 	g:Dropdown("DPI scale", { Flag = "__ui_dpi", Values = { "50%", "75%", "100%", "125%", "150%", "200%" }, Default = (ui.dpi or 100) .. "%", Callback = function(v)
 		local n = tonumber(tostring(v):gsub("%%", "")) or 100
