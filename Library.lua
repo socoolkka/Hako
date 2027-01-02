@@ -372,6 +372,21 @@ local function sameFinger(i, input)
 	return i == input or i.UserInputType == Enum.UserInputType.MouseMovement
 end
 
+local dpiFollowers = {}
+local function followDpi(fn)
+	table.insert(dpiFollowers, fn)
+	fn((Hako.DPIScale or 100) / 100)
+end
+local function dpiUIScale(parent)
+	local sc = Instance.new("UIScale")
+	sc.Parent = parent
+	followDpi(function(k)
+		if not sc.Parent then return false end
+		sc.Scale = k
+	end)
+	return sc
+end
+
 local dragCleanups = setmetatable({}, { __mode = "k" })
 local function drag(frame, handle, opts)
 	opts = opts or {}
@@ -401,6 +416,9 @@ local function drag(frame, handle, opts)
 						BackgroundTransparency = 1, BorderSizePixel = 0, Corner = 5,
 						Position = target, Size = frame.Size, AnchorPoint = frame.AnchorPoint, ZIndex = 60, Parent = gui,
 					})
+					local ghostScale = Instance.new("UIScale")
+					ghostScale.Scale = (Hako.DPIScale or 100) / 100
+					ghostScale.Parent = ghost
 					local stroke = Instance.new("UIStroke")
 					stroke.Color = ink.accent
 					stroke.Thickness = 1
@@ -450,10 +468,14 @@ local function popup(anchor, w, h, side)
 		BackgroundColor3 = ink.box, BorderSizePixel = 0, Stroke = ink.line, Corner = 4,
 		Size = UDim2.fromOffset(w, h), ZIndex = 41, GroupTransparency = 1, Parent = popupBack,
 	})
+	local baseW, baseH = w, h
 	local popScale = Instance.new("UIScale")
-	popScale.Scale = (Hako.DPIScale or 100) / 100
 	popScale.Parent = p
-	w, h = w * popScale.Scale, h * popScale.Scale
+	followDpi(function(k)
+		if not popScale.Parent then return false end
+		popScale.Scale = k
+		w, h = baseW * k, baseH * k
+	end)
 	local function place()
 		local a, as = anchor.AbsolutePosition, anchor.AbsoluteSize
 		local vs = gui.AbsoluteSize
@@ -2039,11 +2061,13 @@ function Hako:Search()
 		Size = UDim2.fromScale(1, 1), ZIndex = 50, Parent = gui,
 	})
 	searchBack = back
+	local dpiK = (Hako.DPIScale or 100) / 100
 	local box = mk("CanvasGroup", {
 		BackgroundColor3 = ink.box, BorderSizePixel = 0, Stroke = ink.line, Corner = 5,
 		AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 56),
-		Size = UDim2.fromOffset(340, 0), AutomaticSize = Enum.AutomaticSize.Y, GroupTransparency = 1, ZIndex = 51, Parent = back,
+		Size = UDim2.fromOffset(math.min(340, ((gui and gui.AbsoluteSize.X or 800) - 32) / dpiK), 0), AutomaticSize = Enum.AutomaticSize.Y, GroupTransparency = 1, ZIndex = 51, Parent = back,
 	})
+	dpiUIScale(box)
 	tw(box, { GroupTransparency = 0, Position = UDim2.new(0.5, 0, 0, 64) }, 0.15)
 	mk("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }).Parent = box
 	mk("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8), PaddingTop = UDim.new(0, 8), PaddingBottom = UDim.new(0, 8) }).Parent = box
@@ -2415,15 +2439,16 @@ function Hako:Dialog(cfg)
 		Position = UDim2.fromOffset(-gui.AbsolutePosition.X, -gui.AbsolutePosition.Y),
 		Size = UDim2.fromOffset(view.X, view.Y), ZIndex = 50, Parent = gui,
 	})
+	local dpiK = (Hako.DPIScale or 100) / 100
+	local boxW = math.min(440, (view.X - 32) / dpiK)
 	local box = mk("CanvasGroup", {
 		BackgroundColor3 = ink.box, BorderSizePixel = 0, Stroke = ink.line, Corner = 6,
 		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 14),
-		Size = UDim2.fromOffset(math.min(440, view.X - 32), 0), AutomaticSize = Enum.AutomaticSize.Y,
+		Size = UDim2.fromOffset(boxW, 0), AutomaticSize = Enum.AutomaticSize.Y,
 		GroupTransparency = 1, ZIndex = 51, Parent = back,
 	})
-	local boxScale = Instance.new("UIScale")
-	boxScale.Scale = 0.95
-	boxScale.Parent = box
+	local boxScale = dpiUIScale(box)
+	boxScale.Scale = 0.95 * dpiK
 	mk("UIListLayout", { Padding = UDim.new(0, 10), SortOrder = Enum.SortOrder.LayoutOrder }).Parent = box
 	mk("UIPadding", { PaddingLeft = UDim.new(0, 18), PaddingRight = UDim.new(0, 18), PaddingTop = UDim.new(0, 16), PaddingBottom = UDim.new(0, 16) }).Parent = box
 	local aline = mk("Frame", { BackgroundColor3 = Color3.fromRGB(255, 255, 255), BorderSizePixel = 0, Corner = 2, Size = UDim2.new(1, 0, 0, 3), LayoutOrder = 1, Parent = box })
@@ -2436,9 +2461,9 @@ function Hako:Dialog(cfg)
 	local bodyText = cfg.Text or cfg.Content or ""
 	local bodyH = 20
 	pcall(function()
-		bodyH = game:GetService("TextService"):GetTextSize(bodyText, 14 * Hako.TextScale, Hako.Font, Vector2.new(math.min(440, view.X - 32) - 44, 100000)).Y * 1.35 + 4
+		bodyH = game:GetService("TextService"):GetTextSize(bodyText, 14 * Hako.TextScale, Hako.Font, Vector2.new(boxW - 44, 100000)).Y * 1.35 + 4
 	end)
-	local maxBodyH = math.max(60, view.Y - 190)
+	local maxBodyH = math.max(60, (view.Y - 190) / dpiK)
 	local scroll = mk("ScrollingFrame", {
 		BackgroundTransparency = 1, BorderSizePixel = 0, LayoutOrder = 3,
 		Size = UDim2.new(1, 0, 0, math.min(bodyH, maxBodyH)), CanvasSize = UDim2.fromOffset(0, bodyH),
@@ -2458,7 +2483,7 @@ function Hako:Dialog(cfg)
 		closing = true
 		tw(back, { BackgroundTransparency = 1 }, 0.16)
 		tw(box, { GroupTransparency = 1, Position = UDim2.new(0.5, 0, 0.5, 8) }, 0.16)
-		tw(boxScale, { Scale = 0.96 }, 0.16)
+		tw(boxScale, { Scale = 0.96 * (Hako.DPIScale or 100) / 100 }, 0.16)
 		task.delay(0.17, function() if back.Parent then back:Destroy() end end)
 		if cb then cb() end
 	end
@@ -2475,7 +2500,7 @@ function Hako:Dialog(cfg)
 	end
 	tw(back, { BackgroundTransparency = 0.45 }, 0.2)
 	tw(box, { GroupTransparency = 0, Position = UDim2.fromScale(0.5, 0.5) }, 0.24)
-	TS:Create(boxScale, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+	TS:Create(boxScale, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = dpiK }):Play()
 end
 function Hako:Window(cfg)
 	cfg = cfg or {}
@@ -2501,6 +2526,7 @@ function Hako:Window(cfg)
 			Size = UDim2.fromOffset(260, 200), Parent = gui,
 		})
 		mk("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }).Parent = notes
+		dpiUIScale(notes)
 		loadLayout()
 		applyNotifyPos()
 	end
@@ -2694,6 +2720,7 @@ function Hako:Window(cfg)
 			Font = Enum.Font.Code, Text = mbText, TextColor3 = ink.text, TextSize = 12,
 			TextTruncate = Enum.TextTruncate.AtEnd, Parent = gui,
 		})
+		dpiUIScale(mb)
 		mb.MouseButton1Click:Connect(function() win:Toggle() end)
 		drag(mb, mb)
 	end
@@ -3491,6 +3518,9 @@ function Hako:SetDPIScale(pct)
 	Hako.DPIScale = pct
 	for _, win in ipairs(Hako._wins) do
 		if win._dpiScale then win._dpiScale.Scale = pct / 100 end
+	end
+	for i = #dpiFollowers, 1, -1 do
+		if dpiFollowers[i](pct / 100) == false then table.remove(dpiFollowers, i) end
 	end
 end
 function Hako:AddDraggableLabel(text)
