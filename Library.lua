@@ -2526,7 +2526,6 @@ function Hako:Window(cfg)
 			Size = UDim2.fromOffset(260, 200), Parent = gui,
 		})
 		mk("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }).Parent = notes
-		dpiUIScale(notes)
 		loadLayout()
 		applyNotifyPos()
 	end
@@ -2720,7 +2719,6 @@ function Hako:Window(cfg)
 			Font = Enum.Font.Code, Text = mbText, TextColor3 = ink.text, TextSize = 12,
 			TextTruncate = Enum.TextTruncate.AtEnd, Parent = gui,
 		})
-		dpiUIScale(mb)
 		mb.MouseButton1Click:Connect(function() win:Toggle() end)
 		drag(mb, mb)
 	end
