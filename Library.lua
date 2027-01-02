@@ -3199,7 +3199,7 @@ local function buildAppearance(win, tab, side)
 	local g = tab:Group("Appearance", side)
 	local ui = layoutData.ui or {}
 	local fontNames = {}
-	for _, item in ipairs(Enum.Font:GetEnumItems()) do table.insert(fontNames, item.Name) end
+	for _, item in ipairs(Enum.Font:GetEnumItems()) do if item.Name ~= "Unknown" then table.insert(fontNames, item.Name) end end
 	table.sort(fontNames)
 	g:Dropdown("Font", { Flag = "__ui_font", Values = fontNames, Searchable = true, Default = ui.font or "Code", Callback = function(v)
 		Hako:SetFont(v)
