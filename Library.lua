@@ -3198,7 +3198,10 @@ end
 local function buildAppearance(win, tab, side)
 	local g = tab:Group("Appearance", side)
 	local ui = layoutData.ui or {}
-	g:Dropdown("Font", { Flag = "__ui_font", Values = { "Code", "Gotham", "GothamBold", "GothamMedium", "SourceSans", "SourceSansBold", "Montserrat", "MontserratBold", "RobotoMono", "Ubuntu", "Oswald", "TitilliumWeb" }, Default = ui.font or "Code", Callback = function(v)
+	local fontNames = {}
+	for _, item in ipairs(Enum.Font:GetEnumItems()) do table.insert(fontNames, item.Name) end
+	table.sort(fontNames)
+	g:Dropdown("Font", { Flag = "__ui_font", Values = fontNames, Searchable = true, Default = ui.font or "Code", Callback = function(v)
 		Hako:SetFont(v)
 		setUi("font", v)
 	end })
